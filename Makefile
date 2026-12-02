@@ -51,8 +51,7 @@ RUST_CHANNEL := $(shell grep -m1 '^channel' rust-toolchain.toml | sed -E 's/.*"(
 
 .PHONY: help build test lint fmt vendor release-artifacts run run-mock stop clean check toolchain
 
-# Bare `make` prints help rather than building, so a stray invocation never
-# kicks off a network install or a build by surprise.
+# Bare `make` builds the production webconfigd Docker image (fleet default).
 
 
 test: ## Engine + HTTP integration tests (fake sysroot, no hardware)
