@@ -86,12 +86,6 @@ WORKDIR /build
 # WORKDIR, and so cargo discovers /build/.cargo/config.toml first.)
 COPY .cargo /build/.cargo/
 
-# .cargo/config.toml replaces crates.io with a vendored sources directory
-# ([source.vendored-sources] directory = "vendor"). The vendored crates must be
-# present in the image or every dependency resolution dies with
-# "failed to read root of directory source: /vendor" (cargo exit 101).
-COPY vendor /build/vendor/
-
 # Copy manifest + lock + toolchain first to leverage the layer cache.
 COPY Cargo.toml Cargo.lock ./
 COPY rust-toolchain.toml ./
