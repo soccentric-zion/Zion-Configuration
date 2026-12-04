@@ -10,6 +10,7 @@ stages:
       $SUDO apt-get update
       $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y make git curl ca-certificates build-essential pkg-config
       command -v docker >/dev/null 2>&1 || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
+      docker buildx version >/dev/null 2>&1 || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y docker-buildx
       $SUDO docker info >/dev/null 2>&1 || $SUDO systemctl start docker
   # Pinned Rust toolchain for the native test and lint targets.
   - name: toolchain
