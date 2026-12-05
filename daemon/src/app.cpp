@@ -21,6 +21,12 @@ constexpr std::uint64_t kSessionExpiry = 14 * 24 * 3600;
 constexpr const char* kAnonymousSession = "AAAAAAAAAAAAAAAAAAAAAA";
 constexpr std::size_t kDefaultBodyLimit = 2 * 1024 * 1024;
 
+Response empty_response(int status) {
+    Response r;
+    r.status = status;
+    return r;
+}
+
 struct Route {
     const char* method;
     const char* pattern;  // ":" marks a parameter segment
@@ -610,7 +616,7 @@ Response App::dispatch(const Request& req) {
     // Public authentication routes.
     const auto open_route = [&](const char* path, bool right_method, Handler h) {
         if (*sub != path) return std::optional<Response>();
-        if (!right_method) return std::optional<Response>(text_response(405, ""));
+        if (!right_method) return std::optional<Response>(empty_response(405));
         return std::optional<Response>(h(c));
     };
     if (auto r = open_route("/auth/first-boot", post, first_boot)) return *r;
@@ -625,7 +631,7 @@ Response App::dispatch(const Request& req) {
         if (get) m.route = &stream;
     }
     if (!m.path_exists) return serve_static(req);
-    if (!m.route) return text_response(405, "");
+    if (!m.route) return empty_response(405);
 
     const auto auth = authenticate(*state_, req);
     check_csrf(req, auth.id);
@@ -640,7 +646,7 @@ Response App::dispatch(const Request& req) {
 }
 
 Response App::serve_static(const Request& req) const {
-    if (req.method != "GET" && req.method != "HEAD") return text_response(405, "");
+    if (req.method != "GET" && req.method != "HEAD") return empty_response(405);
     const std::string decoded = percent_decode(req.path, false);
     wc::fs::path target = static_dir_;
     bool safe = decoded.find('\0') == std::string::npos;

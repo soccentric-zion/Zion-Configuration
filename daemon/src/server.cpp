@@ -66,7 +66,10 @@ HttpResponsePtr convert(App& app, const Response& in) {
         out->setBody(in.body);
     }
     out->setStatusCode(static_cast<drogon::HttpStatusCode>(in.status));
-    if (!in.content_type.empty()) out->setContentTypeString(in.content_type);
+    if (!in.content_type.empty())
+        out->setContentTypeString(in.content_type);
+    else
+        out->setContentTypeCode(drogon::CT_NONE);
     for (const auto& [k, v] : in.headers) out->addHeader(k, v);
     return out;
 }
