@@ -22,6 +22,7 @@ public:
     Statement& bind(int i, const std::string& v);
     Statement& bind(int i, const std::optional<std::string>& v);
     Statement& bind(int i, std::int64_t v);
+    Statement& bind_real(int i, double v);  // NaN is stored as NULL by SQLite
     bool step();  // true while a row is available
     void run() {
         while (step()) {
@@ -30,6 +31,7 @@ public:
     std::string text(int col) const;
     std::optional<std::string> opt_text(int col) const;
     std::int64_t integer(int col) const;
+    double real(int col) const { return sqlite3_column_double(stmt_.get(), col); }
 
 private:
     struct Finalize {
@@ -77,5 +79,10 @@ private:
     Connection& c_;
     bool done_ = false;
 };
+
+inline Statement& Statement::bind_real(int i, double v) {
+    check(sqlite3_bind_double(stmt_.get(), i, v));
+    return *this;
+}
 
 }  // namespace wc::sql
