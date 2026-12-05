@@ -58,7 +58,6 @@ tests/             GoogleTest suites for both
 frontend/          vanilla JS
 schemas/           *.schema.json
 board-manifests/   zion.json and the generic.yaml fallback
-meta-webconfig/    Yocto layer
 docker/            build and runtime images
 ```
 
@@ -87,12 +86,10 @@ the target), `WEBCONFIG_DATA_DIR`
 
 ## Deploying (Yocto)
 
-```bitbake
-IMAGE_INSTALL:append = " webconfigd webconfig-static webconfig-schemas webconfig-manifest"
-```
-
-The layer needs `meta-openembedded/meta-oe`. See
-[meta-webconfig/README.md](meta-webconfig/README.md).
+The recipes live in [meta-zion](https://github.com/soccentric-zion/meta-zion)
+(`recipes-apps/webconfig`), including the systemd unit, environment file and
+polkit rule. The polkit rule's service list must match `service_allowlist` in
+`board-manifests/zion.json`.
 
 ## License
 

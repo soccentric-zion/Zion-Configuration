@@ -74,7 +74,7 @@ the typed config model.
 ## Not verified
 
 Real hardware (networkd, RAUC, D-Bus/polkit, GPIO, CAN, serial), BitBake builds
-of `meta-webconfig`, arm64/armv7 images, and the web frontend in a browser.
+of the recipes (now in `meta-zion`), arm64/armv7 images, and the web frontend in a browser.
 
 ## Behaviour that differs on purpose
 
