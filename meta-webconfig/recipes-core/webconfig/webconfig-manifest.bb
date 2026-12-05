@@ -3,7 +3,7 @@
 # Installs the canonical JSON board manifest at
 # /usr/share/webconfig/board-manifest.json (Checkpoint 0.6: JSON is the one
 # canonical on-disk format/path — matches docs/board-manifest.md and the
-# daemon's loader order in crates/webconfigd/src/bootstrap.rs). This repo is
+# daemon's loader order in daemon/src/app.cpp). This repo is
 # Zion-only, so there is exactly one manifest file in the common case.
 #
 # Single source of truth (same pattern as webconfig-static.bb): board-manifests/
@@ -16,11 +16,9 @@ SUMMARY = "SoCcentric WebConfig — Zion board manifest"
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
-# Same source tarball as webconfigd.bb / webconfig-static.bb (the whole repo,
-# including board-manifests/).
-SRC_URI = "file://webconfigd-${PV}.tar.gz;unpack=1"
+# Read straight from the repository this layer sits in.
+WEBCONFIG_SRC := "${@os.path.normpath(d.getVar('THISDIR') + '/../../..')}"
 
-S = "${WORKDIR}/webconfigd-${PV}"
 
 # The real manifest file (Checkpoint 0.5: this used to default to
 # "generic.yaml", the wrong platform's data in the wrong format, silently —
@@ -29,15 +27,18 @@ S = "${WORKDIR}/webconfigd-${PV}"
 # (see webconfig-manifest.bbappend for the real Zynq UltraScale+ MACHINE binding).
 WEBCONFIG_BOARD_FILE ?= "zion.json"
 
+# Reinstall when the source files change.
+do_install[file-checksums] = "${WEBCONFIG_SRC}/board-manifests/*:True"
+
 do_install() {
     install -d ${D}${datadir}/webconfig
-    install -m 0644 ${S}/board-manifests/${WEBCONFIG_BOARD_FILE} \
+    install -m 0644 ${WEBCONFIG_SRC}/board-manifests/${WEBCONFIG_BOARD_FILE} \
         ${D}${datadir}/webconfig/board-manifest.json
 
     # Fail loud (not a silent substitution) if the resolved manifest file is
     # missing from the source tarball (Checkpoint 0.5).
     test -f ${D}${datadir}/webconfig/board-manifest.json || \
-        bbfatal "webconfig-manifest: board-manifests/${WEBCONFIG_BOARD_FILE} missing from source tarball"
+        bbfatal "webconfig-manifest: board-manifests/${WEBCONFIG_BOARD_FILE} missing from the repository"
 }
 
 FILES:${PN} = "${datadir}/webconfig/board-manifest.json"
