@@ -47,6 +47,9 @@ int main() {
         wcd::ensure_self_signed(options.cert, options.key,
                                 env_or("WEBCONFIG_HOSTNAME", "webconfig"));
         wcd::serve(app, options);
+        // Background threads still refer to `app`; end the process without
+        // running destructors under them. SQLite commits are already durable.
+        std::_Exit(0);
     } catch (const std::exception& e) {
         spdlog::critical("startup failed: {}", e.what());
         return 1;

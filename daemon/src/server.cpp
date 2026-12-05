@@ -162,6 +162,19 @@ void serve(App& app, const ServerOptions& options) {
     server.setThreadNum(1);
     server.enableRequestStream();
     server.enableServerHeader(false);
+    // Network-library messages go through our logger. A peer that hangs up
+    // before our TLS shutdown is routine, though trantor calls it fatal.
+    server.setLogLevel(trantor::Logger::kWarn);
+    trantor::Logger::setOutputFunction(
+        [](const char* msg, const std::uint64_t len) {
+            std::string line(msg, len);
+            while (!line.empty() && line.back() == '\n') line.pop_back();
+            if (line.find("sockets::shutdownWrite") != std::string::npos)
+                spdlog::debug("{}", line);
+            else
+                spdlog::warn("{}", line);
+        },
+        [] {});
 
     // Commit/confirm rollback and alert evaluation.
     std::thread([&app] {
