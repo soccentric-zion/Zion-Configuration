@@ -1,0 +1,224 @@
+// Helpers behind the daemon: dispatch, parsers, TLS, throttle, redirects.
+#include <gtest/gtest.h>
+
+#include <set>
+#include <thread>
+#include <atomic>
+
+#include "harness.h"
+#include "jobs.h"
+#include "tls.h"
+
+using test::has;
+using wc::Json;
+namespace io = wcd::api::io;
+
+namespace {
+wc::AlertEvent event() { return {"t=60", "disk-full", wc::AlertState::Fired, 94.0}; }
+wc::AlertRule rule(std::vector<std::string> actions) {
+    return {"disk-full", true, "disk.pct", ">", 90.0, 60, std::move(actions)};
+}
+bool contains(const std::vector<std::string>& v, const std::string& s) {
+    return std::find(v.begin(), v.end(), s) != v.end();
+}
+}  // namespace
+
+TEST(Dispatch, PayloadCarriesEventAndRule) {
+    const Json v = wc::parse_json(wcd::event_payload(event(), rule({"webhook"})));
+    EXPECT_EQ(v["rule_id"], "disk-full");
+    EXPECT_EQ(v["state"], "fired");
+    EXPECT_EQ(v["value"], 94.0);
+    EXPECT_EQ(v["metric"], "disk.pct");
+    EXPECT_EQ(v["threshold"], 90.0);
+}
+
+TEST(Dispatch, WebhookAndMqttArguments) {
+    const auto web = wcd::webhook_args("https://hook.example/x", "/tmp/p.json");
+    for (const char* a : {"-X", "POST", "@/tmp/p.json", "https://hook.example/x"})
+        EXPECT_TRUE(contains(web, a)) << a;
+    EXPECT_EQ(wcd::mqtt_topic("soccentric/events", "disk-full"), "soccentric/events/disk-full");
+    EXPECT_EQ(wcd::mqtt_topic("soccentric/events/", "disk-full"), "soccentric/events/disk-full");
+
+    wc::MqttConfig cfg;
+    EXPECT_TRUE(wcd::mqtt_args(cfg, "t", "/p").empty());
+    cfg.host = "broker.local";
+    cfg.port = 8883;
+    cfg.tls = true;
+    cfg.username = "user";
+    cfg.password = "pass";
+    const auto args = wcd::mqtt_args(cfg, "soccentric/events/disk-full", "/p.json");
+    for (const char* a :
+         {"-h", "broker.local", "8883", "--cafile", "-u", "user", "-P", "pass", "@/p.json"})
+        EXPECT_TRUE(contains(args, a)) << a;
+}
+
+TEST(Dispatch, DoesNothingOffALiveRoot) {
+    test::TempDir dir;
+    wc::AlertsConfig alerts;
+    alerts.enabled = true;
+    alerts.webhooks = {"https://hook.example/x"};
+    alerts.mqtt_event_topic = "soccentric/events";
+    wc::MqttConfig mqtt;
+    mqtt.enabled = true;
+    mqtt.host = "broker.local";
+    wcd::dispatch_event(dir.sysroot(), alerts, mqtt, rule({"webhook", "mqtt"}), event());
+    wcd::dispatch_event(dir.sysroot(), alerts, mqtt, rule({"ui"}), event());
+    EXPECT_FALSE(wc::fs::exists(dir.sysroot().webconfig_dir() / "alert-out"));
+}
+
+TEST(IoParsers, Lsusb) {
+    const Json d = io::parse_lsusb(
+        "Bus 001 Device 004: ID 0b1f:03ee Insyde Software Corp. RNDIS/Ethernet Gadget\n");
+    ASSERT_EQ(d.size(), 1u);
+    EXPECT_EQ(d[0]["bus"], "001");
+    EXPECT_EQ(d[0]["device"], "004");
+    EXPECT_EQ(d[0]["vendor_id"], "0b1f");
+    EXPECT_EQ(d[0]["product_id"], "03ee");
+    EXPECT_EQ(d[0]["description"], "Insyde Software Corp. RNDIS/Ethernet Gadget");
+}
+
+TEST(IoParsers, LspciAndMalformedLines) {
+    const Json d = io::parse_lspci(
+        "0000:00:01.0 Host bridge [0600]: Advanced Micro Devices, Inc. [AMD] Device "
+        "[1022:14da] (rev 01)\n");
+    ASSERT_EQ(d.size(), 1u);
+    EXPECT_EQ(d[0]["address"], "0000:00:01.0");
+    EXPECT_EQ(d[0]["class"], "Host bridge");
+    EXPECT_EQ(d[0]["vendor_id"], "1022");
+    EXPECT_EQ(d[0]["product_id"], "14da");
+    EXPECT_EQ(d[0]["revision"], "01");
+    EXPECT_TRUE(
+        io::parse_lsusb("not a usb line\nBus 001 Device 002: ID invalid nope\n").empty());
+    EXPECT_TRUE(
+        io::parse_lspci("not a pci line\n0000:00:00.0 Host bridge [0600]: Unknown Device\n")
+            .empty());
+}
+
+TEST(IoParsers, I2cSpiGpio) {
+    const Json d = io::parse_i2cdetect(
+        1, "     0 1 2 3 4 5 6 7 8 9 a b c d e f\n00: -- -- 03 UU -- -- -- -- -- -- -- -- -- "
+           "-- -- --\n");
+    ASSERT_GE(d.size(), 2u);
+    EXPECT_EQ(d[0]["address"], "0x02");
+    EXPECT_EQ(d[0]["status"], "responding");
+    EXPECT_EQ(d[1]["address"], "0x03");
+    EXPECT_EQ(d[1]["status"], "in-use");
+    EXPECT_EQ(io::parse_spidev_name("spidev0.1"), std::make_pair(0u, 1u));
+    EXPECT_FALSE(io::parse_spidev_name("spi0.0"));
+    const auto gpio = io::parse_gpio_device("gpiochip1 line 7");
+    ASSERT_TRUE(gpio);
+    EXPECT_EQ(gpio->first, "gpiochip1");
+    EXPECT_EQ(gpio->second, "7");
+    EXPECT_FALSE(io::parse_gpio_device("gpiochip1"));
+    EXPECT_FALSE(io::parse_gpio_device("gpiochip1 offset 7"));
+    EXPECT_FALSE(io::parse_gpio_device(""));
+}
+
+TEST(Network, FindsWirelessInterface) {
+    namespace net = wcd::api::network;
+    test::TempDir a, b, c;
+    wc::make_dirs(a / "sys/class/net/eth0");
+    wc::make_dirs(a / "sys/class/net/wlan0/wireless");
+    wc::make_dirs(a / "sys/class/net/lo");
+    EXPECT_EQ(net::first_wireless_iface(a.sysroot()), "wlan0");
+    wc::make_dirs(b / "sys/class/net/wlp3s0/phy80211");
+    EXPECT_EQ(net::first_wireless_iface(b.sysroot()), "wlp3s0");
+    wc::make_dirs(c / "sys/class/net/eth0");
+    EXPECT_FALSE(net::first_wireless_iface(c.sysroot()));
+}
+
+TEST(Time, NowIsoIsRfc3339Utc) {
+    const std::string ts = wcd::now_iso();
+    ASSERT_EQ(ts.size(), 20u) << ts;
+    EXPECT_EQ(ts[4], '-');
+    EXPECT_EQ(ts[7], '-');
+    EXPECT_EQ(ts[10], 'T');
+    EXPECT_EQ(ts[13], ':');
+    EXPECT_EQ(ts[16], ':');
+    EXPECT_EQ(ts.back(), 'Z');
+}
+
+TEST(Throttle, LocksAtThresholdPerUserAndClearsOnSuccess) {
+    wcd::LoginThrottle t;
+    int allowed = 0;
+    while (allowed < 1000 && t.begin_attempt("alice")) ++allowed;
+    EXPECT_GT(allowed, 1);
+    EXPECT_FALSE(t.begin_attempt("alice"));
+    EXPECT_TRUE(t.begin_attempt("bob"));
+    t.record_success("alice");
+    EXPECT_TRUE(t.begin_attempt("alice"));
+}
+
+TEST(Throttle, ConcurrentAttemptsCannotRacePastLockout) {
+    wcd::LoginThrottle serial;
+    int threshold = 0;
+    while (threshold < 1000 && serial.begin_attempt("alice")) ++threshold;
+
+    wcd::LoginThrottle t;
+    std::atomic<int> allowed{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < threshold * 3; ++i)
+        threads.emplace_back([&] {
+            if (t.begin_attempt("alice")) ++allowed;
+        });
+    for (auto& th : threads) th.join();
+    EXPECT_EQ(allowed.load(), threshold);
+}
+
+TEST(Throttle, TrackedNamesAreBoundedOldestFirst) {
+    wcd::LoginThrottle t;
+    int threshold = 0;
+    while (threshold < 1000 && t.begin_attempt("victim")) ++threshold;
+    // Enough other names push the oldest entry (and its lockout) out.
+    for (int i = 0; i < 20000; ++i) t.begin_attempt("user-" + std::to_string(i));
+    EXPECT_TRUE(t.begin_attempt("victim"));
+}
+
+TEST(Server, HttpsRedirectLocation) {
+    EXPECT_EQ(wcd::https_redirect_location("device.local:8080", "/api/v1/system", 8443),
+              "https://device.local:8443/api/v1/system");
+    EXPECT_EQ(wcd::https_redirect_location("10.0.0.5:8080", "/", 8443), "https://10.0.0.5:8443/");
+    EXPECT_EQ(
+        wcd::https_redirect_location("device.local", "/logs?unit=webconfig&limit=50", 9443),
+        "https://device.local:9443/logs?unit=webconfig&limit=50");
+    EXPECT_EQ(wcd::https_redirect_location("device.local", "/", 8443),
+              "https://device.local:8443/");
+}
+
+TEST(Sse, ParsesJournalFollowOutput) {
+    const auto [lines, cursor] = wcd::parse_journal_follow(
+        "{\"MESSAGE\":\"hello\",\"__CURSOR\":\"s=abc\"}\n"
+        "{\"MESSAGE\":\"world\",\"__CURSOR\":\"s=def\"}\n-- cursor: s=def\n");
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_TRUE(has(lines[0], "hello"));
+    EXPECT_EQ(cursor, "s=def");
+    const auto empty = wcd::parse_journal_follow("");
+    EXPECT_TRUE(empty.first.empty());
+    EXPECT_FALSE(empty.second);
+    const auto only = wcd::parse_journal_follow("-- cursor: s=def\n");
+    EXPECT_TRUE(only.first.empty());
+    EXPECT_EQ(only.second, "s=def");
+}
+
+TEST(Tls, SelfSignedOnFirstBootOnly) {
+    test::TempDir d;
+    wcd::ensure_self_signed(d / "cert.pem", d / "key.pem", "zion-01");
+    const std::string cert = test::slurp(d / "cert.pem");
+    const std::string key = test::slurp(d / "key.pem");
+    wcd::ensure_self_signed(d / "cert.pem", d / "key.pem", "zion-01");
+    EXPECT_EQ(test::slurp(d / "cert.pem"), cert) << "existing cert must not be overwritten";
+    EXPECT_NO_THROW(wcd::check_identity(cert, key));
+    EXPECT_THROW(wcd::check_identity(key, key), wcd::TlsError);
+    EXPECT_NO_THROW(wcd::check_pem_certificates(cert));
+    EXPECT_THROW(wcd::check_pem_certificates(key), wcd::TlsError);
+    EXPECT_THROW(wcd::check_pem_certificates("not a pem at all"), wcd::TlsError);
+
+    wcd::ensure_self_signed(d / "b.pem", d / "b.key", "");
+    EXPECT_THROW(wcd::check_identity(cert, test::slurp(d / "b.key")), wcd::TlsError);
+}
+
+TEST(Tls, CsrReturnsPemPair) {
+    const auto [csr, key] = wcd::generate_csr("zion-01");
+    EXPECT_TRUE(has(csr, "BEGIN CERTIFICATE REQUEST"));
+    EXPECT_TRUE(has(key, "BEGIN PRIVATE KEY"));
+}

@@ -25,6 +25,9 @@ std::vector<std::string> live_addresses(const wc::Sysroot& root, const std::stri
     return out;
 }
 
+
+}  // namespace
+
 std::optional<std::string> first_wireless_iface(const wc::Sysroot& root) {
     for (const auto& name : dir_names(root.join("/sys/class/net"))) {
         if (name == "lo") continue;
@@ -34,8 +37,6 @@ std::optional<std::string> first_wireless_iface(const wc::Sysroot& root) {
     }
     return std::nullopt;
 }
-
-}  // namespace
 
 Json enumerate_live(const wc::Sysroot& root) {
     Json live = Json::array();

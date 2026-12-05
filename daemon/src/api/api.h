@@ -81,6 +81,7 @@ WC_HANDLER(rollback);
 WC_HANDLER(scan);
 WC_HANDLER(connectivity_test);
 Json enumerate_live(const wc::Sysroot& root);
+std::optional<std::string> first_wireless_iface(const wc::Sysroot& root);
 }  // namespace network
 namespace services {
 WC_HANDLER(list);

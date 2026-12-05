@@ -94,7 +94,8 @@ void write_private(const wc::fs::path& path, const std::string& data) {
 }  // namespace
 
 void ensure_self_signed(const wc::fs::path& cert_path, const wc::fs::path& key_path,
-                        const std::string& hostname) {
+                        const std::string& requested) {
+    const std::string hostname = requested.empty() ? "webconfig" : requested;
     if (wc::fs::exists(cert_path) && wc::fs::exists(key_path)) return;
     if (cert_path.has_parent_path()) wc::make_dirs(cert_path.parent_path());
     if (key_path.has_parent_path()) wc::make_dirs(key_path.parent_path());
