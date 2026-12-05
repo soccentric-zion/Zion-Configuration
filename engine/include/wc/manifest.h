@@ -52,6 +52,7 @@ struct BoardManifest {
     std::vector<AlertRule> default_alert_rules;
     WifiRadio wifi_radio;
 
+    static BoardManifest from_yaml(const std::string& text);
     static BoardManifest load_yaml_path(const fs::path& path);
     static BoardManifest load(const fs::path& share_dir);  // board-manifest.json
 

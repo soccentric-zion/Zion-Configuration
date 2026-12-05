@@ -147,8 +147,7 @@ void from_json(const Json& j, BoardManifest& v) {
     field(j, "wifi_radio", v.wifi_radio);
 }
 
-BoardManifest BoardManifest::load_yaml_path(const fs::path& path) {
-    const auto raw = read_manifest(path);
+BoardManifest BoardManifest::from_yaml(const std::string& raw) {
     try {
         return parse_as<BoardManifest>(yaml_to_json(YAML::Load(raw), 0));
     } catch (const YAML::Exception& e) {
@@ -156,6 +155,10 @@ BoardManifest BoardManifest::load_yaml_path(const fs::path& path) {
     } catch (const JsonError& e) {
         throw ManifestError(std::string("manifest YAML parse error: ") + e.what());
     }
+}
+
+BoardManifest BoardManifest::load_yaml_path(const fs::path& path) {
+    return from_yaml(read_manifest(path));
 }
 
 BoardManifest BoardManifest::load(const fs::path& share_dir) {
