@@ -21,16 +21,14 @@ Response vitals(Ctx& c) { return json_response(Json(wc::read_vitals(c.root())));
 Response emmc_wear(Ctx& c) {
     const auto& dev = c.params[0];
     // A device name, never a path.
-    const bool plain = dev.find('/') == std::string::npos && dev != ".." && dev != "." &&
-                       !starts_with(dev, "-");
+    const bool plain =
+        dev.find('/') == std::string::npos && dev != ".." && dev != "." && !starts_with(dev, "-");
     const auto wear = plain ? wc::read_emmc_wear(c.root(), dev) : std::nullopt;
     return json_response(
         {{"dev", dev}, {"life_time_estimate", wear ? Json(*wear) : Json(nullptr)}});
 }
 
-Response tiles(Ctx& c) {
-    return json_response(wc::encode(c.app.manifest.dashboard_tiles));
-}
+Response tiles(Ctx& c) { return json_response(wc::encode(c.app.manifest.dashboard_tiles)); }
 
 Response get_telemetry(Ctx& c) {
     return json_response(Json(c.engine().load().monitoring.telemetry));
@@ -77,23 +75,21 @@ Response sources(Ctx& c) {
     const bool live = c.root().is_real_root();
     const auto source = [](const char* id, const char* label, const char* description,
                            bool available) {
-        return Json{{"id", id},
-                    {"label", label},
-                    {"description", description},
-                    {"available", available}};
+        return Json{
+            {"id", id}, {"label", label}, {"description", description}, {"available", available}};
     };
-    return json_response(Json::array(
-        {source("system-journal", "System journal",
-                "Service and system messages collected by systemd-journald.", live),
-         source("kernel", "Kernel log",
-                "Kernel messages from the journal and kernel ring buffer.", live),
-         source("syslog", "Syslog",
-                "Traditional syslog-compatible messages, when provided by the image.",
-                wc::fs::exists(c.root().join("/var/log/syslog"))),
-         source("audit", "WebConfig audit log", "Administrative actions recorded by WebConfig.",
-                true),
-         source("webconfigd", "WebConfig daemon", "Messages emitted by webconfigd.service.",
-                live)}));
+    return json_response(
+        Json::array({source("system-journal", "System journal",
+                            "Service and system messages collected by systemd-journald.", live),
+                     source("kernel", "Kernel log",
+                            "Kernel messages from the journal and kernel ring buffer.", live),
+                     source("syslog", "Syslog",
+                            "Traditional syslog-compatible messages, when provided by the image.",
+                            wc::fs::exists(c.root().join("/var/log/syslog"))),
+                     source("audit", "WebConfig audit log",
+                            "Administrative actions recorded by WebConfig.", true),
+                     source("webconfigd", "WebConfig daemon",
+                            "Messages emitted by webconfigd.service.", live)}));
 }
 
 Response put_config(Ctx& c) {

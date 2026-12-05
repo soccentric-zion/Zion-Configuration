@@ -1,7 +1,7 @@
 # meta-webconfig
 
 Yocto layer that adds the SoCcentric **WebConfig** on-device configuration UI to
-an Zion image: the `webconfigd` Rust daemon, its vanilla-JS frontend, schema
+an Zion image: the `webconfigd` C++ daemon, its vanilla-JS frontend, schema
 files, and the Zion board manifest.
 
 Per the SoCcentric global rules, **all OS customization lives in this meta
@@ -12,6 +12,7 @@ layer — upstream Yocto/BSP layers are never patched.**
 | Recipe | Installs | Purpose |
 |---|---|---|
 | `webconfigd` | `/usr/bin/webconfigd`, systemd unit, polkit rule | The daemon (spec §2). Non-root, hardened. |
+| `drogon` | static libraries (build-time only) | HTTP framework the daemon links. |
 | `webconfig-static` | `/usr/share/webconfig/static/` | Frontend assets (<500 KB, no build step). |
 | `webconfig-schemas` | `/usr/share/webconfig/schemas/*.schema.json` | Schema-driven rendering + validation (spec §3). |
 | `webconfig-manifest` | `/usr/share/webconfig/board-manifest.json` | Zion board manifest (spec §3 platform layer). |
@@ -22,13 +23,16 @@ layer — upstream Yocto/BSP layers are never patched.**
 IMAGE_INSTALL:append = " webconfigd webconfig-static webconfig-schemas webconfig-manifest"
 ```
 
+The layer depends on `meta-openembedded/meta-oe`. Recipes read the sources
+straight from the repository the layer sits in (`externalsrc`), so use the layer
+from a checkout of this repository.
+
 ## Machine manifest
 
 Board-specific behavior lives **only** in the board manifest.
 `webconfig-manifest.bb` defaults `WEBCONFIG_BOARD_FILE` to the real
 `zion.json` (this repo is Zion-only), referenced directly from the
-repo-root `board-manifests/` directory inside the same source tarball
-`webconfigd.bb`/`webconfig-static.bb` fetch — never copied into this layer, so
+repo-root `board-manifests/` directory — never copied into this layer, so
 there's exactly one source of truth. Override per `MACHINE` only if a future
 board revision needs a distinct manifest file, in
 `recipes-core/webconfig/webconfig-manifest.bbappend`:
@@ -56,17 +60,11 @@ WEBCONFIG_BOARD_FILE:k26-smk-kr-sdt = "zion.json"
 - polkit rule grants only the curated service allowlist + reboot/poweroff.
 - TLS by default (self-signed on first boot); plain HTTP is an opt-in.
 
-## Supply chain (global §1)
+## Supply chain
 
-- Vendored crate tarball, offline build (`CARGO_NET_OFFLINE=1`).
-- Reproducible release profile in `Cargo.toml` (opt-level=z, lto, panic=abort).
-- SPDX/SBOM via `create-spdx`; tarball checksums recorded in `webconfigd.bb`.
+- Drogon is pinned by commit (`recipes-support/drogon`); the other libraries come
+  from oe-core and meta-oe.
 
-## Notes / assumptions (spec §7)
+## Status
 
-- `cargo.bbclass` from oe-core (scarthgap+) is used; `meta-rust` is not required.
-- The vendored tarball and source tarball SHA-256s are placeholders
-  (`TODO_REPLACE_WITH_RELEASED_TARBALL_SHA256`) — a release script fills them.
-- The frontend/manifest/schema files in `files/` are copied from the repo root
-  at release time; the repo-root copies are the source of truth for the engine
-  and tests.
+These recipes have not been built with BitBake since the C++ port.

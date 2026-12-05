@@ -25,7 +25,6 @@ std::vector<std::string> live_addresses(const wc::Sysroot& root, const std::stri
     return out;
 }
 
-
 }  // namespace
 
 std::optional<std::string> first_wireless_iface(const wc::Sysroot& root) {
@@ -84,8 +83,7 @@ Response apply(Ctx& c) {
                 "before it expires");
         }
     }
-    return json_response(
-        {{"provisional", outcome.provisional}, {"confirm_window_secs", window}});
+    return json_response({{"provisional", outcome.provisional}, {"confirm_window_secs", window}});
 }
 
 Response confirm(Ctx& c) {
@@ -112,8 +110,7 @@ Response rollback(Ctx& c) {
 
 Response scan(Ctx& c) {
     Json nets = Json::array();
-    const auto iface =
-        c.root().is_real_root() ? first_wireless_iface(c.root()) : std::nullopt;
+    const auto iface = c.root().is_real_root() ? first_wireless_iface(c.root()) : std::nullopt;
     if (!iface) return json_response(nets);
     std::optional<std::pair<std::string, int>> cur;
     const auto flush = [&] {
@@ -174,8 +171,9 @@ Response connectivity_test(Ctx& c) {
         detail = "resolved example.com via the system resolver (configured DNS preference: " +
                  cfg.network.dns_servers.front() + ")";
     else
-        detail = "resolved example.com via the system resolver (no global DNS override "
-                 "configured)";
+        detail =
+            "resolved example.com via the system resolver (no global DNS override "
+            "configured)";
     return json_response(
         {{"gateway", {{"ok", gw.first}, {"detail", "gateway " + gateway + ": " + gw.second}}},
          {"public", {{"ok", pub.first}, {"detail", pub.second}}},

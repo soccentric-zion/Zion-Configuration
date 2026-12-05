@@ -13,8 +13,8 @@ namespace test {
 
 using wc::Json;
 
-inline wc::Peripheral peripheral(const std::string& id, const std::string& device,
-                                 wc::IoKind kind, Json caps = Json::object()) {
+inline wc::Peripheral peripheral(const std::string& id, const std::string& device, wc::IoKind kind,
+                                 Json caps = Json::object()) {
     return {id, device, id, kind, std::move(caps)};
 }
 
@@ -24,9 +24,8 @@ inline wc::BoardManifest default_manifest() {
     m.peripherals = {peripheral("can0", "can0", wc::IoKind::Can),
                      peripheral("ttyTHS0", "/dev/ttyTHS0", wc::IoKind::Serial)};
     m.service_allowlist = {"sshd.service"};
-    m.default_alert_rules = {
-        {"disk-full", true, "disk.pct", ">", 90.0, 60, {"ui"}},
-        {"watchdog-reset", true, "boot.watchdog", ">", 0.0, 0, {"ui"}}};
+    m.default_alert_rules = {{"disk-full", true, "disk.pct", ">", 90.0, 60, {"ui"}},
+                             {"watchdog-reset", true, "boot.watchdog", ">", 0.0, 0, {"ui"}}};
     return m;
 }
 
@@ -61,17 +60,15 @@ public:
         auto state = wcd::build_state(root);
         state->schema = schema ? *schema : wc::Schema::permissive();
         state->manifest = std::move(manifest);
-        state->engine = std::make_unique<wcd::Engine>(
-            wc::ConfigStore(root, state->schema), root, state->manifest.peripherals,
-            state->manifest.wifi_radio);
+        state->engine =
+            std::make_unique<wcd::Engine>(wc::ConfigStore(root, state->schema), root,
+                                          state->manifest.peripherals, state->manifest.wifi_radio);
         if (systemd) state->systemd = std::move(systemd);
         put(dir / "static/index.html", "<html>index</html>");
         app = std::make_unique<wcd::App>(std::move(state), dir / "static");
     }
 
-    wc::fs::path data(const std::string& rel) const {
-        return dir.sysroot().webconfig_dir() / rel;
-    }
+    wc::fs::path data(const std::string& rel) const { return dir.sysroot().webconfig_dir() / rel; }
 
     Reply send(const std::string& method, const std::string& target, const Client& who = {},
                const Payload& body = {}, const std::string& content_type = "application/json",

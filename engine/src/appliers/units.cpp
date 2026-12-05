@@ -49,8 +49,7 @@ fs::path unit_dir(const Sysroot& root) { return root.join("/etc/systemd/system")
 }  // namespace
 
 std::string render_can_unit(const CanInterface& c) {
-    std::string args = "link set " + c.name + " up type can bitrate " +
-                       std::to_string(c.bitrate);
+    std::string args = "link set " + c.name + " up type can bitrate " + std::to_string(c.bitrate);
     if (c.fd) args += " dbitrate " + std::to_string(c.data_bitrate) + " fd on";
     if (c.listen_only) args += " listen-only";
     if (c.restart_ms > 0) args += " restart-ms " + std::to_string(c.restart_ms);

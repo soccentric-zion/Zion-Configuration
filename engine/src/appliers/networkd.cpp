@@ -40,8 +40,7 @@ bool valid_mac(const std::string& v) {
     if (v.size() != 17) return false;
     for (std::size_t i = 0; i < v.size(); ++i) {
         const bool colon = i % 3 == 2;
-        if (colon ? v[i] != ':' : !std::isxdigit(static_cast<unsigned char>(v[i])))
-            return false;
+        if (colon ? v[i] != ':' : !std::isxdigit(static_cast<unsigned char>(v[i]))) return false;
     }
     return true;
 }

@@ -83,8 +83,7 @@ ProcessResult run_process(const std::string& cmd, const std::vector<std::string>
     argv.push_back(nullptr);
 
     pid_t pid = 0;
-    const int rc =
-        posix_spawnp(&pid, cmd.c_str(), actions.get(), nullptr, argv.data(), environ);
+    const int rc = posix_spawnp(&pid, cmd.c_str(), actions.get(), nullptr, argv.data(), environ);
     in_r.reset();
     out_w.reset();
     err_w.reset();
@@ -95,20 +94,20 @@ ProcessResult run_process(const std::string& cmd, const std::vector<std::string>
     res.started = true;
 
     std::size_t written = 0;
-    if (!input || input->empty()) in_w.reset();
-    else ::fcntl(in_w.get(), F_SETFL, O_NONBLOCK);
+    if (!input || input->empty())
+        in_w.reset();
+    else
+        ::fcntl(in_w.get(), F_SETFL, O_NONBLOCK);
 
     while (in_w.get() >= 0 || out_r.get() >= 0 || err_r.get() >= 0) {
-        pollfd fds[3] = {{in_w.get(), POLLOUT, 0},
-                         {out_r.get(), POLLIN, 0},
-                         {err_r.get(), POLLIN, 0}};
+        pollfd fds[3] = {
+            {in_w.get(), POLLOUT, 0}, {out_r.get(), POLLIN, 0}, {err_r.get(), POLLIN, 0}};
         if (::poll(fds, 3, -1) < 0) {
             if (errno == EINTR) continue;
             break;
         }
         if (fds[0].revents) {
-            const ssize_t n =
-                ::write(in_w.get(), input->data() + written, input->size() - written);
+            const ssize_t n = ::write(in_w.get(), input->data() + written, input->size() - written);
             if (n > 0) written += static_cast<std::size_t>(n);
             if ((n < 0 && errno != EAGAIN && errno != EINTR) || written == input->size())
                 in_w.reset();
@@ -117,8 +116,10 @@ ProcessResult run_process(const std::string& cmd, const std::vector<std::string>
             if (!revents) return;
             char buf[8192];
             const ssize_t n = ::read(fd.get(), buf, sizeof buf);
-            if (n > 0) into.append(buf, static_cast<std::size_t>(n));
-            else if (n == 0 || errno != EINTR) fd.reset();
+            if (n > 0)
+                into.append(buf, static_cast<std::size_t>(n));
+            else if (n == 0 || errno != EINTR)
+                fd.reset();
         };
         drain(out_r, fds[1].revents, res.out);
         drain(err_r, fds[2].revents, res.err);

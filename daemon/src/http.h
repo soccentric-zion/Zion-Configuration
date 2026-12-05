@@ -15,11 +15,11 @@ using wc::Json;
 
 struct Request {
     std::string method = "GET";
-    std::string path = "/";    // raw (still percent-encoded), without the query
-    std::string query;         // raw, without '?'
+    std::string path = "/";                      // raw (still percent-encoded), without the query
+    std::string query;                           // raw, without '?'
     std::map<std::string, std::string> headers;  // lower-case names
     std::map<std::string, std::string> cookies;
-    std::string_view body;     // owned by the transport
+    std::string_view body;  // owned by the transport
     std::string_view header(const std::string& name) const {
         const auto it = headers.find(name);
         return it == headers.end() ? std::string_view() : std::string_view(it->second);

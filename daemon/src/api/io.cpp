@@ -311,8 +311,7 @@ Response toggle_gpio(Ctx& c) {
         const auto cur = wc::run_process("gpioget", {device->first, device->second});
         const bool high = cur.ok() && parse_unsigned(wc::trim(cur.out)) == 1u;
         value = high ? 0 : 1;
-        wc::run_process("gpioset",
-                        {device->first, device->second + "=" + std::to_string(value)});
+        wc::run_process("gpioset", {device->first, device->second + "=" + std::to_string(value)});
     }
     c.audit("io.gpio.toggle", name);
     return json_response({{"pin", name}, {"value", value}});
@@ -356,8 +355,8 @@ Response mcu_firmware(Ctx& c) {
     const std::string body(c.req.body);
     if (body.empty()) throw ApiError::bad_request("firmware body is empty");
     if (body.size() > kMaxFirmwareBytes)
-        throw ApiError::bad_request("firmware body exceeds " +
-                                    std::to_string(kMaxFirmwareBytes) + " bytes");
+        throw ApiError::bad_request("firmware body exceeds " + std::to_string(kMaxFirmwareBytes) +
+                                    " bytes");
     const wc::Peripheral* m = first_mcu(c);
     if (!m) throw ApiError::bad_request("no MCU peripheral declared in board manifest");
     const auto pubkey_hex = cap_string(*m, "firmware_pubkey_ed25519");
@@ -366,8 +365,7 @@ Response mcu_firmware(Ctx& c) {
             "no firmware_pubkey_ed25519 configured for this platform's MCU — firmware upload "
             "is refused rather than accepted unverified");
     const auto pubkey = from_hex(*pubkey_hex);
-    if (!pubkey)
-        throw ApiError::engine("manifest firmware_pubkey_ed25519 is not valid hex");
+    if (!pubkey) throw ApiError::engine("manifest firmware_pubkey_ed25519 is not valid hex");
     const auto signature = from_hex(signature_hex);
     if (!signature) throw ApiError::bad_request("signature is not valid hex");
     if (!ed25519_verify(*pubkey, body, *signature)) {

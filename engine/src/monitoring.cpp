@@ -115,8 +115,8 @@ std::pair<std::uint64_t, std::uint64_t> fs_usage(const Sysroot& root, const std:
 }
 
 std::vector<Mount> read_mounts(const Sysroot& root) {
-    static const std::array<const char*, 9> kinds = {
-        "ext4", "ext3", "ext2", "btrfs", "f2fs", "vfat", "squashfs", "overlay", "tmpfs"};
+    static const std::array<const char*, 9> kinds = {"ext4", "ext3",     "ext2",    "btrfs", "f2fs",
+                                                     "vfat", "squashfs", "overlay", "tmpfs"};
     std::vector<Mount> out;
     for (const auto& line : lines(content(root.join("/proc/mounts")))) {
         const auto w = words(line);
@@ -212,8 +212,8 @@ std::optional<std::int64_t> parse_iso_date_to_secs(const std::string& text) {
     const auto d = number<unsigned>(s.substr(8, 2));
     if (!y || !m || !d || *m < 1 || *m > 12 || *d < 1) return std::nullopt;
     const bool leap = (*y % 4 == 0 && *y % 100 != 0) || *y % 400 == 0;
-    const std::array<unsigned, 12> days = {31, leap ? 29u : 28u, 31, 30, 31, 30,
-                                           31, 31,               30, 31, 30, 31};
+    const std::array<unsigned, 12> days = {31, leap ? 29u : 28u, 31, 30, 31, 30, 31, 31, 30, 31, 30,
+                                           31};
     if (*d > days[*m - 1]) return std::nullopt;
     std::tm tm{};
     tm.tm_year = static_cast<int>(*y) - 1900;
@@ -224,8 +224,7 @@ std::optional<std::int64_t> parse_iso_date_to_secs(const std::string& text) {
 
 }  // namespace
 
-std::vector<CertExpiry> cert_expiries(const std::vector<CertMeta>& certs,
-                                      std::uint64_t now_secs) {
+std::vector<CertExpiry> cert_expiries(const std::vector<CertMeta>& certs, std::uint64_t now_secs) {
     std::vector<CertExpiry> out;
     for (const auto& c : certs) {
         if (const auto expiry = parse_iso_date_to_secs(c.not_after))
@@ -276,8 +275,8 @@ std::optional<std::uint8_t> read_emmc_wear(const Sysroot& root, const std::strin
 }
 
 void to_json(Json& j, const Mount& v) {
-    j = Json{{"source", v.source},         {"target", v.target},
-             {"fstype", v.fstype},         {"physical", v.physical},
+    j = Json{{"source", v.source},           {"target", v.target},
+             {"fstype", v.fstype},           {"physical", v.physical},
              {"total_bytes", v.total_bytes}, {"avail_bytes", v.avail_bytes}};
 }
 void to_json(Json& j, const TempZone& v) {

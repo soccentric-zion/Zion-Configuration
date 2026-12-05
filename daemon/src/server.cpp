@@ -134,9 +134,8 @@ void serve(App& app, const ServerOptions& options) {
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
         auto& queue = req->path() == "/api/v1/auth/login" ? login_queue : api_queue;
-        queue.runTaskInQueue([&app, req, done = std::move(done)] {
-            done(convert(app, app.handle(convert(req))));
-        });
+        queue.runTaskInQueue(
+            [&app, req, done = std::move(done)] { done(convert(app, app.handle(convert(req)))); });
     };
     server.registerHandlerViaRegex(
         "/.*", handler, {drogon::Get, drogon::Post, drogon::Put, drogon::Delete, drogon::Patch});

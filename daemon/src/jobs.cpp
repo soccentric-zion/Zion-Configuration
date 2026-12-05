@@ -66,9 +66,8 @@ std::vector<std::string> mqtt_args(const wc::MqttConfig& cfg, const std::string&
                                    const wc::fs::path& payload_file) {
     const std::string host = cfg.host.value_or("");
     if (host.empty()) return {};
-    std::vector<std::string> args = {
-        "-h", host,  "-p", std::to_string(cfg.port.value_or(1883)),
-        "-t", topic, "-f", "@" + payload_file.string()};
+    std::vector<std::string> args = {"-h", host,  "-p", std::to_string(cfg.port.value_or(1883)),
+                                     "-t", topic, "-f", "@" + payload_file.string()};
     if (cfg.tls) {
         args.push_back("--cafile");
         args.push_back("/etc/ssl/certs/ca-certificates.crt");

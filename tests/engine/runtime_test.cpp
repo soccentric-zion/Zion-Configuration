@@ -19,8 +19,7 @@ wc::AlertRule rule(const std::string& id, const std::string& metric, const std::
 }
 wc::Vitals vitals(double temp_c) {
     wc::Vitals v;
-    v.temperatures.push_back(
-        {"thermal_zone0", static_cast<std::int64_t>(temp_c * 1000), false});
+    v.temperatures.push_back({"thermal_zone0", static_cast<std::int64_t>(temp_c * 1000), false});
     return v;
 }
 wc::Vitals with_certs(std::vector<wc::CertExpiry> certs) {
@@ -101,8 +100,7 @@ TEST(Alert, ClearAllFlushesFiringRules) {
 TEST(Alert, HistoryRecordsAndTrims) {
     TempDir d;
     const wc::AlertHistory lines(d / "alert.jsonl", 3);
-    for (int i = 0; i < 10; ++i)
-        lines.record({"t=" + std::to_string(i), "r", S::Fired, double(i)});
+    for (int i = 0; i < 10; ++i) lines.record({"t=" + std::to_string(i), "r", S::Fired, double(i)});
     EXPECT_EQ(lines.read_all().size(), 3u);
     const wc::AlertHistory db(d / "config.db", 2);
     for (int i = 0; i < 3; ++i) db.record({"t=" + std::to_string(i), "disk", S::Fired, double(i)});
@@ -127,7 +125,8 @@ TEST(Alert, ThrottledAndWatchdogMetrics) {
 }
 TEST(Alert, MergeDefaultsRespectsUserOverrides) {
     const auto merged = wc::merge_defaults(
-        {rule("disk-full", "disk.pct", ">", 90, 60), rule("watchdog-reset", "boot.watchdog", ">", 0, 0)},
+        {rule("disk-full", "disk.pct", ">", 90, 60),
+         rule("watchdog-reset", "boot.watchdog", ">", 0, 0)},
         {rule("disk-full", "disk.pct", ">", 95, 30), rule("custom", "temp", ">", 80, 10)});
     std::map<std::string, double> by_id;
     for (const auto& r : merged) by_id[r.id] = r.threshold;
@@ -173,15 +172,14 @@ TEST(Update, MockReportsSlots) {
 }
 TEST(Update, Compatibility) {
     using K = wc::UpdateError::Kind;
-    EXPECT_EQ(kind_of({"other", std::nullopt, "1.0", std::nullopt}, std::nullopt),
-              K::Incompatible);
+    EXPECT_EQ(kind_of({"other", std::nullopt, "1.0", std::nullopt}, std::nullopt), K::Incompatible);
     EXPECT_EQ(kind_of({"zion", "pro", "1.0", std::nullopt}, "std"), K::IncompatibleVariant);
     EXPECT_NO_THROW(
         wc::check_compatibility_against({"zion", "std", "1", std::nullopt}, "zion", "std"));
-    EXPECT_NO_THROW(wc::check_compatibility_against({"zion", "pro", "1", std::nullopt}, "zion",
-                                                    std::nullopt));
-    EXPECT_NO_THROW(wc::check_compatibility_against(
-        {"zion", std::nullopt, "1", std::nullopt}, "zion", "std"));
+    EXPECT_NO_THROW(
+        wc::check_compatibility_against({"zion", "pro", "1", std::nullopt}, "zion", std::nullopt));
+    EXPECT_NO_THROW(
+        wc::check_compatibility_against({"zion", std::nullopt, "1", std::nullopt}, "zion", "std"));
 }
 TEST(Update, ParsesRaucInfo) {
     const auto m = wc::parse_manifest_from_rauc_info(
@@ -192,8 +190,7 @@ TEST(Update, ParsesRaucInfo) {
     EXPECT_EQ(m.variant, "pro");
     EXPECT_EQ(m.description, "Zion Reference update");
     EXPECT_EQ(kind_of(m, "std"), wc::UpdateError::Kind::IncompatibleVariant);
-    EXPECT_FALSE(
-        wc::parse_manifest_from_rauc_info("Compatible:  'zion'\nVersion: '1'\n").variant);
+    EXPECT_FALSE(wc::parse_manifest_from_rauc_info("Compatible:  'zion'\nVersion: '1'\n").variant);
 }
 TEST(Update, MockInstallStagesAndRecords) {
     TempDir d;
@@ -202,8 +199,8 @@ TEST(Update, MockInstallStagesAndRecords) {
     EXPECT_EQ(b.verify_bundle(path).platform, wc::build_platform());
     std::vector<wc::InstallStage> stages;
     b.install(path, [&](const wc::InstallProgress& p) { stages.push_back(p.stage); });
-    EXPECT_EQ(stages, (std::vector<wc::InstallStage>{wc::InstallStage::Write,
-                                                     wc::InstallStage::Done}));
+    EXPECT_EQ(stages,
+              (std::vector<wc::InstallStage>{wc::InstallStage::Write, wc::InstallStage::Done}));
     EXPECT_EQ(b.installs().size(), 1u);
     b.reboot_to_apply();
     EXPECT_TRUE(b.rebooted());
@@ -277,19 +274,17 @@ TEST(Monitoring, HwmonAndThrottle) {
     EXPECT_TRUE(hot);
     EXPECT_TRUE(throttled);
     test::put(d / "sys/class/thermal/thermal_zone0/cdev0/cur_state", "0\n");
-    for (const auto& z : wc::read_vitals(d.sysroot()).temperatures)
-        EXPECT_FALSE(z.throttled);
+    for (const auto& z : wc::read_vitals(d.sysroot()).temperatures) EXPECT_FALSE(z.throttled);
 }
 TEST(Monitoring, EmmcWear) {
     TempDir d;
     test::put(d / "fake-extcsd/mmcblk0", "8\n");
     EXPECT_EQ(wc::read_emmc_wear(d.sysroot(), "mmcblk0"), 8);
     EXPECT_FALSE(wc::read_emmc_wear(d.sysroot(), "mmcblk9"));
-    EXPECT_EQ(wc::parse_extcsd_life_time(
-                  "Extended CSD rev 1.7 (MMC 5.0)\n"
-                  "life time A [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_A]: 0x02\n"
-                  "life time B [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_B]: 0x04\n"
-                  "Pre EOL information [EXT_CSD_PRE_EOL_INFO]: 0x01\n"),
+    EXPECT_EQ(wc::parse_extcsd_life_time("Extended CSD rev 1.7 (MMC 5.0)\n"
+                                         "life time A [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_A]: 0x02\n"
+                                         "life time B [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_B]: 0x04\n"
+                                         "Pre EOL information [EXT_CSD_PRE_EOL_INFO]: 0x01\n"),
               4);
     EXPECT_FALSE(wc::parse_extcsd_life_time("Extended CSD rev 1.7 (MMC 5.0)\n"));
 }

@@ -11,8 +11,8 @@ namespace {
 
 bool only(const std::string& s, const char* extra) {
     for (const char ch : s) {
-        const bool alnum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                           (ch >= '0' && ch <= '9');
+        const bool alnum =
+            (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
         if (!alnum && std::string(extra).find(ch) == std::string::npos) return false;
     }
     return true;
@@ -21,8 +21,7 @@ bool only(const std::string& s, const char* extra) {
 void validate_system_config(const wc::SystemConfig& cfg) {
     const auto& t = cfg.time;
     const int sources = int(t.ntp_enabled) + int(t.ptp_enabled) + int(t.gps_enabled);
-    if (sources > 1)
-        throw ApiError::bad_request("NTP, PTP, and GPS cannot be enabled together");
+    if (sources > 1) throw ApiError::bad_request("NTP, PTP, and GPS cannot be enabled together");
     if (t.manual_datetime && sources > 0)
         throw ApiError::bad_request(
             "manual_datetime requires NTP, PTP, and GPS synchronization to be disabled");
@@ -92,8 +91,7 @@ void exec_best_effort(wc::sql::Connection& conn, const std::string& sql,
     }
 }
 
-void remove_best_effort(const wc::fs::path& path, bool tree,
-                        std::vector<std::string>& failures) {
+void remove_best_effort(const wc::fs::path& path, bool tree, std::vector<std::string>& failures) {
     std::error_code ec;
     if (tree)
         wc::fs::remove_all(path, ec);
@@ -167,20 +165,18 @@ Response info(Ctx& c) {
         {{"platform", m.platform},
          {"model", m.model},
          {"board_name", m.board_name},
-         {"hardware_revision",
-          configured.hardware_revision
-              ? *configured.hardware_revision
-              : read_first({"/etc/hardware-revision", "/etc/board-revision",
-                            "/proc/device-tree/chosen/board-revision"})},
+         {"hardware_revision", configured.hardware_revision
+                                   ? *configured.hardware_revision
+                                   : read_first({"/etc/hardware-revision", "/etc/board-revision",
+                                                 "/proc/device-tree/chosen/board-revision"})},
          {"serial_number", wc::encode(configured.serial_number)},
          {"has_rtc", m.has_rtc},
          {"os_name", kv.count("NAME") ? kv.at("NAME") : "unknown"},
          {"os_version", first_of("PRETTY_NAME", "VERSION")},
          {"os_revision", first_of("BUILD_ID", "VERSION_ID")},
          {"kernel_version", read_first({"/proc/sys/kernel/osrelease"})},
-         {"bootloader_version",
-          read_first({"/etc/bootloader-version", "/etc/bootloader_version",
-                      "/proc/device-tree/chosen/bootloader-version"})},
+         {"bootloader_version", read_first({"/etc/bootloader-version", "/etc/bootloader_version",
+                                            "/proc/device-tree/chosen/bootloader-version"})},
          {"software_name", "WebConfig"},
          {"software_version", WEBCONFIG_VERSION},
          {"software_revision", revision ? revision : "unknown"},
@@ -231,8 +227,8 @@ Response factory_reset(Ctx& c) {
         if (mode == "settings+users") {
             try {
                 wc::sql::Connection conn(database);
-                for (const char* q : {"DELETE FROM group_members", "DELETE FROM groups",
-                                      "DELETE FROM users"})
+                for (const char* q :
+                     {"DELETE FROM group_members", "DELETE FROM groups", "DELETE FROM users"})
                     exec_best_effort(conn, q, failures);
             } catch (const wc::sql::Error& e) {
                 failures.push_back(std::string("could not open config.db for user wipe: ") +
@@ -250,7 +246,8 @@ Response factory_reset(Ctx& c) {
 
 Response list_users(Ctx& c) {
     Json out = Json::array();
-    for (const auto& u : users(c).users)
+    const auto store = users(c);
+    for (const auto& u : store.users)
         out.push_back(
             {{"username", u.username}, {"role", wc::role_name(u.role)}, {"groups", u.groups}});
     return json_response(out);
@@ -274,8 +271,8 @@ Response create_user(Ctx& c) {
 
 Response list_groups(Ctx& c) {
     Json out = Json::array();
-    for (const auto& g : users(c).groups)
-        out.push_back({{"name", g.name}, {"members", g.members}});
+    const auto store = users(c);
+    for (const auto& g : store.groups) out.push_back({{"name", g.name}, {"members", g.members}});
     return json_response(out);
 }
 
@@ -366,8 +363,7 @@ Response root_password(Ctx& c) {
     for (const char ch : password) {
         const auto u = static_cast<unsigned char>(ch);
         if (u < 0x20 || u == 0x7f)
-            throw ApiError::bad_request(
-                "password must not contain control characters or newlines");
+            throw ApiError::bad_request("password must not contain control characters or newlines");
     }
     c.audit("system.root_password");
     if (c.root().is_real_root()) {

@@ -47,9 +47,8 @@ TEST(Store, RejectsOtherSchemaVersions) {
     TempDir d;
     const auto store = store_in(d);
     store.load();
-    for (const auto& [version, kind] :
-         {std::pair{0, wc::StoreError::Kind::Migration},
-          std::pair{99, wc::StoreError::Kind::Version}}) {
+    for (const auto& [version, kind] : {std::pair{0, wc::StoreError::Kind::Migration},
+                                        std::pair{99, wc::StoreError::Kind::Version}}) {
         set_version(store, version);
         try {
             store.load();
@@ -199,8 +198,7 @@ TEST(Users, CannotRemoveOrDemoteLastAdmin) {
 TEST(Users, DuplicateRejected) {
     wc::UserStore store;
     store.add("u", "pw", wc::Role::Viewer);
-    expect_user_error(wc::UserError::Kind::Exists,
-                      [&] { store.add("u", "pw", wc::Role::Viewer); });
+    expect_user_error(wc::UserError::Kind::Exists, [&] { store.add("u", "pw", wc::Role::Viewer); });
 }
 TEST(Users, GroupMembershipIsCleanedUp) {
     wc::UserStore store;
@@ -309,8 +307,7 @@ TEST(Manifest, PolkitAllowlistMatchesServiceAllowlist) {
     EXPECT_EQ(allowed, std::set<std::string>(list.begin(), list.end()));
 }
 TEST(Manifest, GenericYamlHasDefaults) {
-    const auto m =
-        wc::BoardManifest::load_yaml_path(test::repo("board-manifests/generic.yaml"));
+    const auto m = wc::BoardManifest::load_yaml_path(test::repo("board-manifests/generic.yaml"));
     EXPECT_EQ(m.platform, "generic-linux");
     ASSERT_TRUE(m.config_defaults);
     EXPECT_TRUE(m.config_defaults->system.time.ntp_enabled);

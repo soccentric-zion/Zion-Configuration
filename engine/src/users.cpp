@@ -83,8 +83,7 @@ UserStore load_sqlite(const fs::path& path) {
     sql::Connection conn(path);
     conn.exec(kInit);
     UserStore store;
-    auto users =
-        conn.prepare("SELECT username, password_hash, role FROM users ORDER BY username");
+    auto users = conn.prepare("SELECT username, password_hash, role FROM users ORDER BY username");
     while (users.step()) {
         UserRecord u;
         u.username = users.text(0);
@@ -119,9 +118,12 @@ UserStore load_sqlite(const fs::path& path) {
 
 const char* role_name(Role r) {
     switch (r) {
-        case Role::Admin: return "admin";
-        case Role::Operator: return "operator";
-        case Role::Viewer: break;
+        case Role::Admin:
+            return "admin";
+        case Role::Operator:
+            return "operator";
+        case Role::Viewer:
+            break;
     }
     return "viewer";
 }
@@ -137,10 +139,14 @@ void to_json(Json& j, const Role& v) { j = role_name(v); }
 void from_json(const Json& j, Role& v) {
     std::string s;
     decode(j, s);
-    if (s == "admin") v = Role::Admin;
-    else if (s == "operator") v = Role::Operator;
-    else if (s == "viewer") v = Role::Viewer;
-    else throw JsonError("unknown role " + s);
+    if (s == "admin")
+        v = Role::Admin;
+    else if (s == "operator")
+        v = Role::Operator;
+    else if (s == "viewer")
+        v = Role::Viewer;
+    else
+        throw JsonError("unknown role " + s);
 }
 void to_json(Json& j, const UserRecord& v) {
     j = {{"username", v.username},
@@ -215,10 +221,12 @@ Role UserStore::authenticate(const std::string& username, const std::string& pas
     const auto* user = find(username);
     if (!user) throw UserError(K::NotFound, "user not found: " + username);
     switch (verify_password(password, user->password_hash)) {
-        case Verify::Ok: return user->role;
+        case Verify::Ok:
+            return user->role;
         case Verify::Mismatch:
             throw UserError(K::InvalidCredentials, "invalid credentials");
-        case Verify::BadHash: break;
+        case Verify::BadHash:
+            break;
     }
     throw UserError(K::Hash, "hash error: unreadable password hash");
 }

@@ -1,5 +1,7 @@
 // webconfigd: the on-device WebConfig daemon. HTTP (here), then the config
 // engine, then the board manifest.
+#include <malloc.h>
+
 #include <cstdlib>
 
 #include <spdlog/cfg/helpers.h>
@@ -26,6 +28,11 @@ std::uint16_t env_port(const char* name, std::uint16_t fallback) {
 }  // namespace
 
 int main() {
+    // Return large blocks (password hashing, uploads) to the kernel when freed.
+    // Left alone, glibc raises this threshold and keeps them resident.
+    mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+    mallopt(M_ARENA_MAX, 2);
+    // RUST_LOG is still honoured so existing device environment files keep working.
     spdlog::cfg::helpers::load_levels(env_or("RUST_LOG", env_or("WEBCONFIG_LOG", "info")));
     try {
         const std::string root_dir = env_or("WEBCONFIG_SYSROOT", "");

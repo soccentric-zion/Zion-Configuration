@@ -1,8 +1,8 @@
 #include <sys/stat.h>
 
-#include <algorithm>
 #include <fcntl.h>
 #include <unistd.h>
+#include <algorithm>
 
 #include "../tls.h"
 #include "api.h"
@@ -189,9 +189,10 @@ Response upload_cert(Ctx& c) {
         cur.security.certificates.push_back(meta);
     });
     c.audit("security.certs.upload", meta.kind + ":" + meta.id);
-    return json_response(
-        {{"id", meta.id}, {"kind", meta.kind}, {"subject", meta.subject},
-         {"not_after", meta.not_after}});
+    return json_response({{"id", meta.id},
+                          {"kind", meta.kind},
+                          {"subject", meta.subject},
+                          {"not_after", meta.not_after}});
 }
 
 Response delete_cert(Ctx& c) {

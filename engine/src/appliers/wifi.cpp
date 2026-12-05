@@ -9,9 +9,8 @@ using namespace detail;
 
 namespace {
 bool is_raw_psk(const std::string& psk) {
-    return psk.size() == 64 && std::all_of(psk.begin(), psk.end(), [](unsigned char c) {
-               return std::isxdigit(c) != 0;
-           });
+    return psk.size() == 64 && std::all_of(psk.begin(), psk.end(),
+                                           [](unsigned char c) { return std::isxdigit(c) != 0; });
 }
 
 std::string escape(const std::string& s) {
@@ -33,9 +32,8 @@ void check_all(const Config& config) {
     }
     if (const auto& d = config.network.regulatory_domain) {
         if (d->empty()) throw invalid("regulatory_domain is empty");
-        if (d->size() != 2 || !std::all_of(d->begin(), d->end(), [](unsigned char c) {
-                return std::isalpha(c) != 0;
-            }))
+        if (d->size() != 2 || !std::all_of(d->begin(), d->end(),
+                                           [](unsigned char c) { return std::isalpha(c) != 0; }))
             throw invalid("regulatory_domain \"" + *d + "\" is not a 2-letter country code");
     }
 }
@@ -48,10 +46,9 @@ std::string render_wpa_supplicant(const std::vector<WifiNetwork>& networks) {
         "ctrl_interface_group=0\n"
         "update_config=1\n\n";
     auto sorted = networks;
-    std::stable_sort(sorted.begin(), sorted.end(),
-                     [](const WifiNetwork& a, const WifiNetwork& b) {
-                         return a.priority > b.priority;
-                     });
+    std::stable_sort(sorted.begin(), sorted.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
+        return a.priority > b.priority;
+    });
     for (const auto& n : sorted) {
         s += "network={\n    ssid=\"" + escape(n.ssid) + "\"\n";
         if (!n.psk)

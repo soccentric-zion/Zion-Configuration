@@ -35,8 +35,7 @@ class DbusSystemd : public Systemd {
 public:
     UnitState status(const std::string& unit) override {
         const std::string out = run(
-            "systemctl",
-            {"show", unit, "--property=LoadState,ActiveState,SubState,UnitFileState"});
+            "systemctl", {"show", unit, "--property=LoadState,ActiveState,SubState,UnitFileState"});
         UnitState st;
         st.unit = unit;
         std::size_t pos = 0;
@@ -69,10 +68,10 @@ private:
     static void manager(const char* method, const std::string& unit) {
         const Bus bus = open_bus();
         sd_bus_error error = SD_BUS_ERROR_NULL;
-        const int rc = sd_bus_call_method(
-            bus.get(), "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
-            "org.freedesktop.systemd1.Manager", method, &error, nullptr, "ss", unit.c_str(),
-            "replace");
+        const int rc =
+            sd_bus_call_method(bus.get(), "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                               "org.freedesktop.systemd1.Manager", method, &error, nullptr, "ss",
+                               unit.c_str(), "replace");
         const std::string why = error.message ? error.message : std::strerror(-rc);
         sd_bus_error_free(&error);
         if (rc < 0) throw SystemdError("dbus error: " + why);

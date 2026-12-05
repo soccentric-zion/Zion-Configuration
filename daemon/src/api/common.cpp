@@ -58,13 +58,12 @@ std::map<std::string, std::string> parse_query(const std::string& query) {
     while (start < query.size()) {
         auto end = query.find('&', start);
         if (end == std::string::npos) end = query.size();
-        const std::string_view pair(query.data() + start, end - start);
+        const std::string_view pair = std::string_view(query).substr(start, end - start);
         start = end + 1;
         if (pair.empty()) continue;
         const auto eq = pair.find('=');
         const auto key = percent_decode(pair.substr(0, eq), true);
-        out[key] = eq == std::string_view::npos ? ""
-                                                : percent_decode(pair.substr(eq + 1), true);
+        out[key] = eq == std::string_view::npos ? "" : percent_decode(pair.substr(eq + 1), true);
     }
     return out;
 }
@@ -98,11 +97,9 @@ Json Ctx::body_json() const {
     for (char& ch : type)
         if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + 32);
     const bool is_json =
-        type == "application/json" ||
-        (starts_with(type, "application/") && type.size() > 5 &&
-         type.compare(type.size() - 5, 5, "+json") == 0);
-    if (!is_json)
-        throw Rejection(415, "Expected request with `Content-Type: application/json`");
+        type == "application/json" || (starts_with(type, "application/") && type.size() > 5 &&
+                                       type.compare(type.size() - 5, 5, "+json") == 0);
+    if (!is_json) throw Rejection(415, "Expected request with `Content-Type: application/json`");
     try {
         return Json::parse(req.body.begin(), req.body.end());
     } catch (const Json::exception& e) {
@@ -133,8 +130,8 @@ std::string Ctx::required_query(const char* key) const {
     const auto q = parse_query(req.query);
     const auto it = q.find(key);
     if (it == q.end())
-        throw Rejection(400, std::string("Failed to deserialize query string: missing field `") +
-                                 key + "`");
+        throw Rejection(
+            400, std::string("Failed to deserialize query string: missing field `") + key + "`");
     return it->second;
 }
 

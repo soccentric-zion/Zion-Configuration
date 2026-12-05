@@ -1,5 +1,5 @@
 #!/bin/sh
-# Inside the build image: start the daemon on a scratch sysroot and probe it.
+# Manual smoke test, run inside the build image after `make test`.
 root=$(mktemp -d)
 mkdir -p "$root/usr/share/webconfig"
 cp -r schemas "$root/usr/share/webconfig/schemas"

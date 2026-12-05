@@ -15,7 +15,7 @@ namespace wc {
 
 #define WC_APPLIER_OVERRIDES(name)                                           \
     const char* id() const override { return name; }                         \
-    void validate(const Sysroot& root, const Config& config) const override;  \
+    void validate(const Sysroot& root, const Config& config) const override; \
     ApplyOutcome apply(const Sysroot& root, const Config& config) const override;
 
 class HostnameApplier : public Applier {

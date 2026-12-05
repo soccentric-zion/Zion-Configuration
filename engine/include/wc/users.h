@@ -13,8 +13,19 @@ namespace wc {
 class UserError : public std::runtime_error {
 public:
     enum class Kind {
-        Io, Parse, Sqlite, Hash, NotFound, Exists, GroupNotFound, GroupExists,
-        MembershipExists, MembershipNotFound, InvalidCredentials, LastAdmin, InvalidRole
+        Io,
+        Parse,
+        Sqlite,
+        Hash,
+        NotFound,
+        Exists,
+        GroupNotFound,
+        GroupExists,
+        MembershipExists,
+        MembershipNotFound,
+        InvalidCredentials,
+        LastAdmin,
+        InvalidRole
     };
     UserError(Kind kind, const std::string& what) : std::runtime_error(what), kind_(kind) {}
     Kind kind() const { return kind_; }

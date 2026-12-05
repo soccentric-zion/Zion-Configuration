@@ -7,6 +7,7 @@
 #include <openssl/sha.h>
 
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 namespace wc {
@@ -22,6 +23,10 @@ const unsigned char* uc(const std::string& s) {
     return reinterpret_cast<const unsigned char*>(s.data());
 }
 unsigned char* uc(std::string& s) { return reinterpret_cast<unsigned char*>(s.data()); }
+// Each Argon2 call allocates kMemKib; running one at a time bounds the daemon's
+// peak memory however many logins arrive together.
+std::mutex argon2_mutex;
+
 }  // namespace
 
 std::string random_bytes(std::size_t n) {
@@ -84,21 +89,26 @@ bool constant_time_equal(const std::string& a, const std::string& b) {
 
 std::string hash_password(const std::string& password) {
     const auto salt = random_bytes(kSalt);
-    std::vector<char> encoded(
-        argon2_encodedlen(kTime, kMemKib, kLanes, kSalt, kTag, Argon2_id));
-    const int rc = argon2id_hash_encoded(kTime, kMemKib, kLanes, password.data(),
-                                         password.size(), salt.data(), salt.size(), kTag,
-                                         encoded.data(), encoded.size());
+    std::vector<char> encoded(argon2_encodedlen(kTime, kMemKib, kLanes, kSalt, kTag, Argon2_id));
+    const std::lock_guard lock(argon2_mutex);
+    const int rc =
+        argon2id_hash_encoded(kTime, kMemKib, kLanes, password.data(), password.size(), salt.data(),
+                              salt.size(), kTag, encoded.data(), encoded.size());
     if (rc != ARGON2_OK) throw CryptoError(argon2_error_message(rc));
     return std::string(encoded.data());
 }
 
 Verify verify_password(const std::string& password, const std::string& phc) {
     argon2_type type;
-    if (phc.rfind("$argon2id$", 0) == 0) type = Argon2_id;
-    else if (phc.rfind("$argon2i$", 0) == 0) type = Argon2_i;
-    else if (phc.rfind("$argon2d$", 0) == 0) type = Argon2_d;
-    else return Verify::BadHash;
+    if (phc.rfind("$argon2id$", 0) == 0)
+        type = Argon2_id;
+    else if (phc.rfind("$argon2i$", 0) == 0)
+        type = Argon2_i;
+    else if (phc.rfind("$argon2d$", 0) == 0)
+        type = Argon2_d;
+    else
+        return Verify::BadHash;
+    const std::lock_guard lock(argon2_mutex);
     const int rc = argon2_verify(phc.c_str(), password.data(), password.size(), type);
     if (rc == ARGON2_OK) return Verify::Ok;
     if (rc == ARGON2_VERIFY_MISMATCH) return Verify::Mismatch;
@@ -107,9 +117,9 @@ Verify verify_password(const std::string& password, const std::string& phc) {
 
 std::string argon2id_raw(const std::string& passphrase, const std::string& salt) {
     std::string out(kTag, '\0');
-    const int rc = argon2id_hash_raw(kTime, kMemKib, kLanes, passphrase.data(),
-                                     passphrase.size(), salt.data(), salt.size(), uc(out),
-                                     out.size());
+    const std::lock_guard lock(argon2_mutex);
+    const int rc = argon2id_hash_raw(kTime, kMemKib, kLanes, passphrase.data(), passphrase.size(),
+                                     salt.data(), salt.size(), uc(out), out.size());
     if (rc != ARGON2_OK)
         throw CryptoError(std::string("argon2 derive: ") + argon2_error_message(rc));
     return out;

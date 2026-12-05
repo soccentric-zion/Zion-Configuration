@@ -24,7 +24,7 @@
 # checks that are the whole point of having a gate, and clobbering them silently
 # would be worse than not generating at all.
 #
-# This repo's stack is cargo, recorded in tools/validate/stack.txt. Edit that
+# This repo's stack is cmake, recorded in tools/validate/stack.txt. Edit that
 # file (or pass --stack <name>) to switch; the fleet-level fleet-deps.yaml is
 # not read from here.
 # ---------------------------------------------------------------------------

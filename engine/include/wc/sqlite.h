@@ -23,7 +23,7 @@ public:
     Statement& bind(int i, const std::optional<std::string>& v);
     Statement& bind(int i, std::int64_t v);
     Statement& bind_real(int i, double v);  // NaN is stored as NULL by SQLite
-    bool step();  // true while a row is available
+    bool step();                            // true while a row is available
     void run() {
         while (step()) {
         }

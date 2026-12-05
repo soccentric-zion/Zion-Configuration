@@ -29,8 +29,7 @@ ApiError map_update(const wc::UpdateError& e) {
     }
     if (e.kind() == K::Signature) {
         const std::string prefix = "signature verification failed: ";
-        return ApiError::bad_request(starts_with(what, prefix) ? what.substr(prefix.size())
-                                                               : what);
+        return ApiError::bad_request(starts_with(what, prefix) ? what.substr(prefix.size()) : what);
     }
     return ApiError::engine(what);
 }
@@ -51,8 +50,7 @@ Response install_from_path(Ctx& c, const std::string& bundle_path) {
     const auto manifest = backend([&] { return be.verify_bundle(bundle_path); });
     Json stages = Json::array();
     backend([&] {
-        be.install(bundle_path,
-                   [&](const wc::InstallProgress& p) { stages.push_back(Json(p)); });
+        be.install(bundle_path, [&](const wc::InstallProgress& p) { stages.push_back(Json(p)); });
         return 0;
     });
     c.audit("updates.install", manifest.platform + " v" + manifest.version);
@@ -62,8 +60,8 @@ Response install_from_path(Ctx& c, const std::string& bundle_path) {
 
 Json fetch_json_text(const std::string& url) {
     // "--" keeps a configured URL from being read as a curl option.
-    return wc::run_cmd("curl", {"--fail", "--silent", "--show-error", "--max-time", "10", "--",
-                                url});
+    return wc::run_cmd("curl",
+                       {"--fail", "--silent", "--show-error", "--max-time", "10", "--", url});
 }
 
 Json member_or_null(const Json& j, const char* key) {
@@ -98,8 +96,7 @@ void redact_secrets(wc::Config& cfg, const wc::Schema& schema) {
 }
 
 Response slots(Ctx& c) {
-    return json_response(
-        wc::encode(backend([&] { return c.app.update_backend->slots(); })));
+    return json_response(wc::encode(backend([&] { return c.app.update_backend->slots(); })));
 }
 
 Response install(Ctx& c) {
@@ -116,8 +113,8 @@ Response upload(Ctx& c) {
     const auto q = parse_query(c.req.query);
     if (const auto it = q.find("name"); it != q.end()) {
         for (const char ch : it->second)
-            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '_')
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                ch == '.' || ch == '-' || ch == '_')
                 stem += ch;
         if (stem.empty()) throw ApiError::bad_request("name must be non-empty and safe");
     } else {
@@ -198,9 +195,7 @@ Response ota_check(Ctx& c) {
                           {"platform", member_or_null(remote, "platform")}});
 }
 
-Response get_backup_config(Ctx& c) {
-    return json_response(Json(c.engine().load().updates.backup));
-}
+Response get_backup_config(Ctx& c) { return json_response(Json(c.engine().load().updates.backup)); }
 
 Response put_backup_config(Ctx& c) {
     const auto req = c.body_as<wc::BackupConfig>();
@@ -230,12 +225,11 @@ Response backup_check(Ctx& c) {
     } catch (const wc::JsonError&) {
         // the server answered; its flags are unknown
     }
-    return json_response(
-        {{"checked", true},
-         {"connected", true},
-         {"server_url", url},
-         {"remote_backup_enabled", member_or_null(remote, "backup_enabled")},
-         {"remote_restore_enabled", member_or_null(remote, "restore_enabled")}});
+    return json_response({{"checked", true},
+                          {"connected", true},
+                          {"server_url", url},
+                          {"remote_backup_enabled", member_or_null(remote, "backup_enabled")},
+                          {"remote_restore_enabled", member_or_null(remote, "restore_enabled")}});
 }
 
 Response backup(Ctx& c) {
@@ -286,8 +280,7 @@ Response restore(Ctx& c) {
         try {
             file = wc::parse_as<wc::ConfigFile>(wc::parse_json(plaintext));
         } catch (const wc::JsonError& e) {
-            throw ApiError::bad_request(std::string("decrypted backup is not valid: ") +
-                                        e.what());
+            throw ApiError::bad_request(std::string("decrypted backup is not valid: ") + e.what());
         }
     } else {
         try {
@@ -341,8 +334,7 @@ Response diagnostics(Ctx& c) {
          {"journal", output("journalctl", {"-n", "200", "--no-pager", "--no-hostname"})},
          {"network", network::enumerate_live(c.root())},
          {"alert_history", wc::encode(history)},
-         {"versions",
-          {{"platform", c.app.manifest.platform}, {"model", c.app.manifest.model}}}});
+         {"versions", {{"platform", c.app.manifest.platform}, {"model", c.app.manifest.model}}}});
 }
 
 }  // namespace wcd::api::updates

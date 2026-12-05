@@ -60,8 +60,7 @@ EncryptedBackup encrypt_backup(const std::string& payload, const std::string& pa
     int len = 0;
     int total = 0;
     if (!ctx ||
-        EVP_EncryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, uc(key), uc(nonce)) !=
-            1 ||
+        EVP_EncryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, uc(key), uc(nonce)) != 1 ||
         EVP_EncryptUpdate(ctx.get(), uc(out), &len, uc(payload),
                           static_cast<int>(payload.size())) != 1)
         throw crypto("encryption (seal) failed");
@@ -93,10 +92,8 @@ std::string decrypt_backup(const EncryptedBackup& env, const std::string& passph
     std::string out(data->size() + 1, '\0');
     int len = 0;
     if (!ctx ||
-        EVP_DecryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, uc(key), uc(*nonce)) !=
-            1 ||
-        EVP_DecryptUpdate(ctx.get(), uc(out), &len, uc(*data),
-                          static_cast<int>(data->size())) != 1)
+        EVP_DecryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, uc(key), uc(*nonce)) != 1 ||
+        EVP_DecryptUpdate(ctx.get(), uc(out), &len, uc(*data), static_cast<int>(data->size())) != 1)
         throw crypto(failed);
     const int total = len;
     if (EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_SET_TAG, kTagLen, uc(tag)) != 1 ||

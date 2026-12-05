@@ -46,8 +46,10 @@ FileBackup FileBackup::capture(const fs::path& path) {
 
 void FileBackup::restore() const {
     try {
-        if (prior) write_file(path, *prior);
-        else if (fs::exists(path)) fs::remove(path);
+        if (prior)
+            write_file(path, *prior);
+        else if (fs::exists(path))
+            fs::remove(path);
     } catch (const std::system_error& e) {
         throw ApplyError::io(e.what());
     }

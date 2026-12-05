@@ -38,7 +38,8 @@ void from_json(const Json& j, ConfigFile& v);
 class ConfigStore {
 public:
     ConfigStore(Sysroot sysroot, Schema schema, Config defaults = {})
-        : sysroot_(std::move(sysroot)), schema_(std::move(schema)),
+        : sysroot_(std::move(sysroot)),
+          schema_(std::move(schema)),
           defaults_(std::move(defaults)) {}
 
     ConfigFile load() const;

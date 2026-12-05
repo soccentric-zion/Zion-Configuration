@@ -289,7 +289,7 @@ struct Config {
     Json app_settings = Json::object();
 };
 
-#define WC_JSON(T)                   \
+#define WC_JSON(T)                     \
     void to_json(Json& j, const T& v); \
     void from_json(const Json& j, T& v);
 WC_JSON(TimeConfig)

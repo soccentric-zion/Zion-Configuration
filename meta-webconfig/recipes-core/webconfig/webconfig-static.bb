@@ -20,25 +20,27 @@ DESCRIPTION = "Vanilla-JS, no-build frontend for the on-device WebConfig UI."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
-# Same source tarball as webconfigd.bb (the whole repo, incl. frontend/).
-SRC_URI = "file://webconfigd-${PV}.tar.gz;unpack=1"
+# Read straight from the repository this layer sits in.
+WEBCONFIG_SRC := "${@os.path.normpath(d.getVar('THISDIR') + '/../../..')}"
 
-S = "${WORKDIR}/webconfigd-${PV}"
 
 STATIC_DIR = "${D}/usr/share/webconfig/static"
+
+# Reinstall when the source files change.
+do_install[file-checksums] = "${WEBCONFIG_SRC}/frontend/*:True"
 
 do_install() {
     install -d ${STATIC_DIR}
     # Copy the frontend tree preserving subdirectory structure. `cp -a` keeps
     # the module/CSS import graph intact; --no-preserve=ownership avoids
     # leaking the build host's uid/gid into the image.
-    cp -a --no-preserve=ownership ${S}/frontend/. ${STATIC_DIR}/
+    cp -a --no-preserve=ownership ${WEBCONFIG_SRC}/frontend/. ${STATIC_DIR}/
 
     # Fail loud if the tarball did not actually contain the frontend tree — a
     # silent skip would ship a daemon with no UI (spec §2).
-    test -f ${STATIC_DIR}/index.html || bbfatal "webconfig-static: frontend/index.html missing from source tarball"
-    test -f ${STATIC_DIR}/main.css   || bbfatal "webconfig-static: frontend/main.css missing from source tarball"
-    test -f ${STATIC_DIR}/core/app.js || bbfatal "webconfig-static: frontend/core/app.js missing from source tarball"
+    test -f ${STATIC_DIR}/index.html || bbfatal "webconfig-static: frontend/index.html missing from the repository"
+    test -f ${STATIC_DIR}/main.css   || bbfatal "webconfig-static: frontend/main.css missing from the repository"
+    test -f ${STATIC_DIR}/core/app.js || bbfatal "webconfig-static: frontend/core/app.js missing from the repository"
 
     # spec §2: total payload <500 KB. Warn (not fail) so a slightly-over image
     # still builds but the size regression is visible in the build log.

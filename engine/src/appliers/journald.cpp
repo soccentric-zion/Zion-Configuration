@@ -53,14 +53,11 @@ std::string render_journald(const Config& config) {
         s += "SystemMaxUse=" + std::to_string(l.max_size_bytes) + "\n";
         s += "SystemMaxFileSize=" + std::to_string(l.max_size_bytes) + "\n";
     }
-    if (l.retention_days > 0)
-        s += "MaxRetentionSec=" + std::to_string(l.retention_days) + "d\n";
+    if (l.retention_days > 0) s += "MaxRetentionSec=" + std::to_string(l.retention_days) + "d\n";
     return s;
 }
 
-void JournaldApplier::validate(const Sysroot&, const Config& config) const {
-    check_logs(config);
-}
+void JournaldApplier::validate(const Sysroot&, const Config& config) const { check_logs(config); }
 
 ApplyOutcome JournaldApplier::apply(const Sysroot& root, const Config& config) const {
     check_logs(config);

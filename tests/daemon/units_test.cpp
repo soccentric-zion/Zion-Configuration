@@ -1,9 +1,9 @@
 // Helpers behind the daemon: dispatch, parsers, TLS, throttle, redirects.
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <set>
 #include <thread>
-#include <atomic>
 
 #include "harness.h"
 #include "jobs.h"
@@ -87,17 +87,16 @@ TEST(IoParsers, LspciAndMalformedLines) {
     EXPECT_EQ(d[0]["vendor_id"], "1022");
     EXPECT_EQ(d[0]["product_id"], "14da");
     EXPECT_EQ(d[0]["revision"], "01");
-    EXPECT_TRUE(
-        io::parse_lsusb("not a usb line\nBus 001 Device 002: ID invalid nope\n").empty());
-    EXPECT_TRUE(
-        io::parse_lspci("not a pci line\n0000:00:00.0 Host bridge [0600]: Unknown Device\n")
-            .empty());
+    EXPECT_TRUE(io::parse_lsusb("not a usb line\nBus 001 Device 002: ID invalid nope\n").empty());
+    EXPECT_TRUE(io::parse_lspci("not a pci line\n0000:00:00.0 Host bridge [0600]: Unknown Device\n")
+                    .empty());
 }
 
 TEST(IoParsers, I2cSpiGpio) {
     const Json d = io::parse_i2cdetect(
-        1, "     0 1 2 3 4 5 6 7 8 9 a b c d e f\n00: -- -- 03 UU -- -- -- -- -- -- -- -- -- "
-           "-- -- --\n");
+        1,
+        "     0 1 2 3 4 5 6 7 8 9 a b c d e f\n00: -- -- 03 UU -- -- -- -- -- -- -- -- -- "
+        "-- -- --\n");
     ASSERT_GE(d.size(), 2u);
     EXPECT_EQ(d[0]["address"], "0x02");
     EXPECT_EQ(d[0]["status"], "responding");
@@ -178,9 +177,8 @@ TEST(Server, HttpsRedirectLocation) {
     EXPECT_EQ(wcd::https_redirect_location("device.local:8080", "/api/v1/system", 8443),
               "https://device.local:8443/api/v1/system");
     EXPECT_EQ(wcd::https_redirect_location("10.0.0.5:8080", "/", 8443), "https://10.0.0.5:8443/");
-    EXPECT_EQ(
-        wcd::https_redirect_location("device.local", "/logs?unit=webconfig&limit=50", 9443),
-        "https://device.local:9443/logs?unit=webconfig&limit=50");
+    EXPECT_EQ(wcd::https_redirect_location("device.local", "/logs?unit=webconfig&limit=50", 9443),
+              "https://device.local:9443/logs?unit=webconfig&limit=50");
     EXPECT_EQ(wcd::https_redirect_location("device.local", "/", 8443),
               "https://device.local:8443/");
 }

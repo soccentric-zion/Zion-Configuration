@@ -6,15 +6,14 @@ namespace wc {
 using namespace detail;
 
 const std::vector<KnownService>& known_services() {
-    static const std::vector<KnownService> v = {
-        {"web-ui", "Web UI (HTTPS)", 443, "tcp"},
-        {"web-ui-http", "Web UI (HTTP, opt-in)", 80, "tcp"},
-        {"ssh", "SSH", 22, "tcp"},
-        {"mqtt", "MQTT", 1883, "tcp"},
-        {"mqtt-tls", "MQTT over TLS", 8883, "tcp"},
-        {"modbus", "Modbus TCP", 502, "tcp"},
-        {"https", "HTTPS (app)", 8443, "tcp"},
-        {"snmp", "SNMP", 161, "udp"}};
+    static const std::vector<KnownService> v = {{"web-ui", "Web UI (HTTPS)", 443, "tcp"},
+                                                {"web-ui-http", "Web UI (HTTP, opt-in)", 80, "tcp"},
+                                                {"ssh", "SSH", 22, "tcp"},
+                                                {"mqtt", "MQTT", 1883, "tcp"},
+                                                {"mqtt-tls", "MQTT over TLS", 8883, "tcp"},
+                                                {"modbus", "Modbus TCP", 502, "tcp"},
+                                                {"https", "HTTPS (app)", 8443, "tcp"},
+                                                {"snmp", "SNMP", 161, "udp"}};
     return v;
 }
 
@@ -35,10 +34,9 @@ std::string render_nftables(const Config& config) {
         "    ct state invalid drop\n"
         "    # UI always reachable\n"
         "    tcp dport 443 accept\n";
-    s += std::string("    tcp dport 80 ") +
-         (config.security.allow_plain_http ? "accept" : "drop") + "\n";
-    const auto rule = [&](const std::string& prefix, const std::string& proto,
-                          std::uint16_t port) {
+    s += std::string("    tcp dport 80 ") + (config.security.allow_plain_http ? "accept" : "drop") +
+         "\n";
+    const auto rule = [&](const std::string& prefix, const std::string& proto, std::uint16_t port) {
         s += "    " + prefix + proto + " dport " + std::to_string(port) + " accept\n";
     };
     for (const auto& i : config.network.interfaces) {
@@ -52,8 +50,7 @@ std::string render_nftables(const Config& config) {
     }
     for (const auto& id : config.network.firewall.default_open)
         if (const auto* svc = find_service(id)) rule("", svc->protocol, svc->port);
-    for (const auto& p : config.network.firewall.default_open_ports)
-        rule("", p.protocol, p.port);
+    for (const auto& p : config.network.firewall.default_open_ports) rule("", p.protocol, p.port);
     s += "  }\n}\n";
     return s;
 }

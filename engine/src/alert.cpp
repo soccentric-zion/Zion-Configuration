@@ -65,9 +65,8 @@ std::optional<double> resolve_metric(const std::string& metric, const Vitals& v)
     }
     if (metric == "boot.watchdog") {
         std::string reason = v.last_boot_reason.value_or("");
-        std::transform(reason.begin(), reason.end(), reason.begin(), [](char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
-        });
+        std::transform(reason.begin(), reason.end(), reason.begin(),
+                       [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
         const bool hit = reason.find("watchdog") != std::string::npos ||
                          reason.find("hardware") != std::string::npos;
         return hit ? 1.0 : 0.0;

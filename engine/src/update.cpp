@@ -87,8 +87,7 @@ BundleManifest parse_manifest_from_rauc_info(const std::string& info) {
 BundleManifest MockUpdateBackend::verify_bundle(const std::string& bundle_path) {
     BundleManifest manifest;
     try {
-        manifest =
-            parse_as<BundleManifest>(parse_json(read_file(bundle_path + ".manifest.json")));
+        manifest = parse_as<BundleManifest>(parse_json(read_file(bundle_path + ".manifest.json")));
     } catch (const std::system_error& e) {
         throw other(std::string("read manifest: ") + e.what());
     } catch (const JsonError& e) {
@@ -129,8 +128,8 @@ bool MockUpdateBackend::marked_good() const {
 }
 
 std::vector<SlotStatus> RaucUpdateBackend::slots() {
-    const auto out = run_as(UpdateError::Kind::Dbus, "dbus error: ", "rauc",
-                            {"status", "--output-format=json"});
+    const auto out =
+        run_as(UpdateError::Kind::Dbus, "dbus error: ", "rauc", {"status", "--output-format=json"});
     try {
         return parse_as<std::vector<SlotStatus>>(parse_json(out));
     } catch (const JsonError& e) {
@@ -191,10 +190,18 @@ void from_json(const Json& j, BundleManifest& v) {
 }
 void to_json(Json& j, InstallStage v) {
     switch (v) {
-        case InstallStage::Verify: j = "verify"; break;
-        case InstallStage::Write: j = "write"; break;
-        case InstallStage::Done: j = "done"; break;
-        case InstallStage::Failed: j = "failed"; break;
+        case InstallStage::Verify:
+            j = "verify";
+            break;
+        case InstallStage::Write:
+            j = "write";
+            break;
+        case InstallStage::Done:
+            j = "done";
+            break;
+        case InstallStage::Failed:
+            j = "failed";
+            break;
     }
 }
 void to_json(Json& j, const InstallProgress& v) {

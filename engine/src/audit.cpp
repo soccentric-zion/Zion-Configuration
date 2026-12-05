@@ -43,8 +43,7 @@ void from_json(const Json& j, AuditEntry& v) {
 void AuditLog::append(const AuditEntry& entry) const {
     if (path_.extension() == ".db") {
         auto conn = open_db(path_);
-        conn.prepare(
-                "INSERT INTO audit_entries (ts, user, action, detail) VALUES (?1, ?2, ?3, ?4)")
+        conn.prepare("INSERT INTO audit_entries (ts, user, action, detail) VALUES (?1, ?2, ?3, ?4)")
             .bind(1, entry.ts)
             .bind(2, entry.user)
             .bind(3, entry.action)
@@ -93,8 +92,7 @@ std::vector<AuditEntry> AuditLog::read_all() const {
     std::vector<AuditEntry> out;
     if (path_.extension() == ".db") {
         auto conn = open_db(path_);
-        auto st =
-            conn.prepare("SELECT ts, user, action, detail FROM audit_entries ORDER BY id");
+        auto st = conn.prepare("SELECT ts, user, action, detail FROM audit_entries ORDER BY id");
         while (st.step()) out.push_back({st.text(0), st.text(1), st.text(2), st.opt_text(3)});
         return out;
     }

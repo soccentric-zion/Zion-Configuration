@@ -76,7 +76,7 @@ export async function render(api, store) {
 
   const cn = Field({ label: 'Common name', placeholder: 'device.example.com' });
   const csrOutput = el('div', { hidden: true });
-  const csrCard = Card({ title: 'Generate CSR', subtitle: 'For a customer CA to sign — no OpenSSL involved (rustls/rcgen).' },
+  const csrCard = Card({ title: 'Generate CSR', subtitle: 'For a customer CA to sign.' },
     cn.wrap,
     ActionList(ActionRow('Generate CSR', 'Create a certificate signing request and private key for the supplied common name.', Button({
       onClick: async () => {

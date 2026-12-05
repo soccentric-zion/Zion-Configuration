@@ -22,8 +22,7 @@ void check_timezone(const Sysroot& root, const std::string& tz) {
 
 void check_manual(const std::string& s) {
     const auto t = trim(s);
-    if (t.size() < 19 || t[4] != '-' || t[7] != '-' || t[10] != ' ' || t[13] != ':' ||
-        t[16] != ':')
+    if (t.size() < 19 || t[4] != '-' || t[7] != '-' || t[10] != ' ' || t[13] != ':' || t[16] != ':')
         throw invalid("manual_datetime must be 'YYYY-MM-DD HH:MM:SS', got \"" + s + "\"");
 }
 
@@ -50,8 +49,8 @@ void TimeApplier::validate(const Sysroot& root, const Config& config) const {
             throw invalid("PTP domain must be between 0 and 127");
     }
     if (t.gps_enabled) {
-        const std::pair<const char*, const OptString*> devices[] = {
-            {"GPS", &t.gps_device}, {"GPS PPS", &t.gps_pps_device}};
+        const std::pair<const char*, const OptString*> devices[] = {{"GPS", &t.gps_device},
+                                                                    {"GPS PPS", &t.gps_pps_device}};
         for (const auto& [label, path] : devices)
             if (*path && ((*path)->empty() || !only(**path, "/_-.:")))
                 throw invalid(std::string(label) + " device path is invalid");

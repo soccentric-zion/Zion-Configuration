@@ -38,8 +38,7 @@ bool valid_allowed_ips(const std::string& value) {
         const auto addr = entry.substr(0, slash);
         const auto prefix = parse_uint(entry.substr(slash + 1), 255);
         if (!prefix) return false;
-        if (!((is_ip(AF_INET, addr) && *prefix <= 32) ||
-              (is_ip(AF_INET6, addr) && *prefix <= 128)))
+        if (!((is_ip(AF_INET, addr) && *prefix <= 32) || (is_ip(AF_INET6, addr) && *prefix <= 128)))
             return false;
         if (e == std::string::npos) return true;
         b = e + 1;
@@ -60,8 +59,7 @@ bool valid_endpoint(const std::string& value) {
 void check_peers(const Config& config) {
     for (const auto& p : config.security.wireguard.peers) {
         if (p.public_key.empty()) throw invalid("WireGuard peer with empty public key");
-        if (p.allowed_ips.empty())
-            throw invalid("peer " + p.public_key + " allowed_ips empty");
+        if (p.allowed_ips.empty()) throw invalid("peer " + p.public_key + " allowed_ips empty");
         if (!valid_allowed_ips(p.allowed_ips))
             throw invalid("peer " + p.public_key + " allowed_ips \"" + p.allowed_ips +
                           "\" is not a comma-separated CIDR list");
@@ -76,8 +74,8 @@ std::string ensure_key(const Sysroot& root) {
     return io([&] {
         if (fs::exists(path)) return trim(read_file(path));
         make_dirs(path.parent_path());
-        const std::string key = root.is_real_root() ? trim(run_cmd("wg", {"genkey"}))
-                                                    : "TEST-PRIVATE-KEY-DO-NOT-USE";
+        const std::string key =
+            root.is_real_root() ? trim(run_cmd("wg", {"genkey"})) : "TEST-PRIVATE-KEY-DO-NOT-USE";
         // Never readable by others, not even briefly.
         const auto old = ::umask(0077);
         try {
@@ -104,9 +102,7 @@ std::string render_wireguard(const Config& config, const std::string& private_ke
     return s;
 }
 
-void WireGuardApplier::validate(const Sysroot&, const Config& config) const {
-    check_peers(config);
-}
+void WireGuardApplier::validate(const Sysroot&, const Config& config) const { check_peers(config); }
 
 ApplyOutcome WireGuardApplier::apply(const Sysroot& root, const Config& config) const {
     check_peers(config);

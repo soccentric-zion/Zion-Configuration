@@ -114,10 +114,11 @@ std::regex make_regex(const std::string& pattern) {
 void check_schema(const Json& s) {
     if (s.is_boolean()) return;
     if (!s.is_object()) throw SchemaError("schema must be an object or boolean");
-    static const std::set<std::string> unsupported = {
-        "$ref",     "if",           "then",
-        "else",     "dependencies", "dependentRequired",
-        "contains", "propertyNames", "additionalItems"};
+    static const std::set<std::string> unsupported = {"$ref",           "if",
+                                                      "then",           "else",
+                                                      "dependencies",   "dependentRequired",
+                                                      "contains",       "propertyNames",
+                                                      "additionalItems"};
     for (const auto& [k, v] : s.items()) {
         if (unsupported.count(k)) throw SchemaError("unsupported schema keyword " + k);
         if (k == "properties" || k == "patternProperties") {
@@ -129,8 +130,7 @@ void check_schema(const Json& s) {
         } else if (k == "additionalProperties" || k == "not") {
             check_schema(v);
         } else if (k == "items") {
-            if (v.is_array())
-                throw SchemaError("tuple-form items is unsupported");
+            if (v.is_array()) throw SchemaError("tuple-form items is unsupported");
             check_schema(v);
         } else if (k == "allOf" || k == "anyOf" || k == "oneOf") {
             if (!v.is_array() || v.empty()) throw SchemaError(k + " must be a non-empty array");
@@ -149,8 +149,8 @@ void check_schema(const Json& s) {
             if (!v.is_array()) throw SchemaError("enum must be an array");
         } else if (k == "minimum" || k == "maximum" || k == "exclusiveMinimum" ||
                    k == "exclusiveMaximum" || k == "multipleOf" || k == "minLength" ||
-                   k == "maxLength" || k == "minItems" || k == "maxItems" ||
-                   k == "minProperties" || k == "maxProperties") {
+                   k == "maxLength" || k == "minItems" || k == "maxItems" || k == "minProperties" ||
+                   k == "maxProperties") {
             if (!v.is_number()) throw SchemaError(k + " must be a number");
         }
     }

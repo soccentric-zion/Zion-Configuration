@@ -33,7 +33,8 @@ wc::Schema demo_schema(const std::string& fields) {
     test::TempDir d;
     test::put(d / "app-demo.schema.json",
               R"({"id":"app:demo","title":"Demo app","groups":[{"id":"main","title":"Main",)"
-              R"("fields":[)" + fields + "]}]}");
+              R"("fields":[)" +
+                  fields + "]}]}");
     return wc::Schema::load_dir(d.path());
 }
 
@@ -111,8 +112,7 @@ TEST(Auth, FirstBootCreatesAdminAndSecureSession) {
     EXPECT_FALSE(admin.csrf.empty());
     EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 200);
     EXPECT_EQ(h.send("PUT", "/api/v1/system", admin, kPlainSystem).status, 200);
-    EXPECT_EQ(h.send("PUT", "/api/v1/system", Client{admin.cookie, ""}, kPlainSystem).status,
-              400)
+    EXPECT_EQ(h.send("PUT", "/api/v1/system", Client{admin.cookie, ""}, kPlainSystem).status, 400)
         << "mutation without CSRF token";
 }
 
@@ -146,8 +146,8 @@ TEST(System, TimeSourceValidation) {
     EXPECT_EQ(status({{"ptp_enabled", true}, {"ptp_interface", "eth0"}}), 200);
     EXPECT_EQ(status({{"gps_enabled", true}, {"gps_device", "/dev/ttyUSB0"}}), 200);
     EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"}}), 200);
-    EXPECT_EQ(
-        status({{"ntp_enabled", true}, {"ptp_enabled", true}, {"ptp_interface", "eth0"}}), 400);
+    EXPECT_EQ(status({{"ntp_enabled", true}, {"ptp_enabled", true}, {"ptp_interface", "eth0"}}),
+              400);
     EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"}, {"ntp_enabled", true}}), 400);
     EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"},
                       {"ptp_enabled", true},
@@ -159,8 +159,8 @@ TEST(System, TimeSourceValidation) {
 
 TEST(Engine, ConfirmWindowExpiresOrIsConsumed) {
     test::TempDir dir;
-    wcd::Engine engine(wc::ConfigStore(dir.sysroot(), wc::Schema::permissive()), dir.sysroot(),
-                       {}, wc::WifiRadio{});
+    wcd::Engine engine(wc::ConfigStore(dir.sysroot(), wc::Schema::permissive()), dir.sysroot(), {},
+                       wc::WifiRadio{});
     engine.set_pending({"networkd", 0, std::chrono::steady_clock::now()});
     EXPECT_TRUE(engine.tick_confirm());
     EXPECT_FALSE(engine.tick_confirm());
@@ -206,12 +206,12 @@ TEST(Network, CellularPlaceholderIsKeptAndRedacted) {
     Harness h;
     const Client admin = h.boot_admin();
     const std::string pin = "planted-sim-pin-1234";
-    const Json body = {{"interfaces", Json::array()},
-                       {"wifi", Json::array()},
-                       {"dns_servers", Json::array()},
-                       {"confirm_window_secs", 90},
-                       {"cellular_5g",
-                        {{"enabled", true}, {"modem", "/dev/cdc-wdm0"}, {"pin", pin}}}};
+    const Json body = {
+        {"interfaces", Json::array()},
+        {"wifi", Json::array()},
+        {"dns_servers", Json::array()},
+        {"confirm_window_secs", 90},
+        {"cellular_5g", {{"enabled", true}, {"modem", "/dev/cdc-wdm0"}, {"pin", pin}}}};
     const auto put = h.send("PUT", "/api/v1/network", admin, body);
     ASSERT_EQ(put.status, 200) << put.body;
     EXPECT_EQ(put.json()["cellular_5g"]["modem"], "/dev/cdc-wdm0");
@@ -242,8 +242,8 @@ TEST(Network, ApplyThenConfirmOrRollback) {
         EXPECT_EQ(apply.json()["provisional"], true);
         const auto unit = h.dir / "etc/systemd/network/10-eth0.network";
         EXPECT_TRUE(wc::fs::exists(unit));
-        const auto r = h.send(
-            "POST", confirm ? "/api/v1/network/confirm" : "/api/v1/network/rollback", admin);
+        const auto r =
+            h.send("POST", confirm ? "/api/v1/network/confirm" : "/api/v1/network/rollback", admin);
         EXPECT_EQ(r.status, 200) << r.body;
         if (confirm) {
             EXPECT_EQ(r.json()["confirmed"], true);
@@ -282,8 +282,7 @@ TEST(System, PowerRootPasswordLastAdminAndGroups) {
     EXPECT_EQ(h.send("POST", "/api/v1/system/reboot", admin).json()["rebooting"], true);
     EXPECT_EQ(h.send("POST", "/api/v1/system/shutdown", admin).json()["shutting_down"], true);
     const auto password = [&](const char* p) {
-        return h.send("POST", "/api/v1/system/root-password", admin, Json{{"password", p}})
-            .status;
+        return h.send("POST", "/api/v1/system/root-password", admin, Json{{"password", p}}).status;
     };
     EXPECT_EQ(password("short"), 400);
     EXPECT_EQ(password("long-enough\nattacker:pwned"), 400);
@@ -373,15 +372,15 @@ TEST(Updates, InstallOtaBackupRestore) {
     test::put(bundle, "fake bundle");
     test::put(bundle.string() + ".manifest.json",
               R"({"platform":"zion","variant":null,"version":"9.9.9","description":"t"})");
-    auto r = h.send("POST", "/api/v1/updates/install", admin,
-                    Json{{"bundle_path", bundle.string()}});
+    auto r =
+        h.send("POST", "/api/v1/updates/install", admin, Json{{"bundle_path", bundle.string()}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["manifest"]["version"], "9.9.9");
     EXPECT_EQ(h.send("GET", "/api/v1/updates/ota", admin).status, 200);
-    r = h.send("PUT", "/api/v1/updates/ota", admin,
-               Json{{"enabled", true},
-                    {"server_url", "https://ota.example/check"},
-                    {"auto_apply", false}});
+    r = h.send(
+        "PUT", "/api/v1/updates/ota", admin,
+        Json{
+            {"enabled", true}, {"server_url", "https://ota.example/check"}, {"auto_apply", false}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["server_url"], "https://ota.example/check");
     r = h.send("GET", "/api/v1/updates/ota/check", admin);
@@ -396,8 +395,7 @@ TEST(Updates, InstallOtaBackupRestore) {
     EXPECT_EQ(backup["secrets_included"], true);
     ASSERT_TRUE(backup["encrypted"].is_object());
     r = h.send("POST", "/api/v1/updates/restore", admin,
-               Json{{"encrypted", backup["encrypted"]},
-                    {"passphrase", "correct-horse-battery"}});
+               Json{{"encrypted", backup["encrypted"]}, {"passphrase", "correct-horse-battery"}});
     EXPECT_EQ(r.status, 200) << r.body;
     const Json plain = h.send("GET", "/api/v1/updates/backup?include_secrets=false", admin).json();
     r = h.send("POST", "/api/v1/updates/restore", admin,
@@ -414,9 +412,12 @@ TEST(Alerts, DefaultPacksPushTargetsAndValidation) {
     EXPECT_TRUE(has(ids, "disk-full"));
     EXPECT_TRUE(has(ids, "watchdog-reset"));
 
-    const Json rule = {{"id", "hot"},       {"enabled", true},
-                       {"metric", "temp"},  {"comparison", ">"},
-                       {"threshold", 85.0}, {"duration_secs", 60},
+    const Json rule = {{"id", "hot"},
+                       {"enabled", true},
+                       {"metric", "temp"},
+                       {"comparison", ">"},
+                       {"threshold", 85.0},
+                       {"duration_secs", 60},
                        {"actions", {"ui", "webhook", "mqtt"}}};
     const Json good = {{"enabled", true},
                        {"rules", {rule}},
@@ -512,20 +513,19 @@ TEST(Security, TlsIdentityReplacedAndMismatchRejected) {
                   .status,
               400);
     EXPECT_EQ(test::slurp(h.data("cert.pem")), cert);
-    EXPECT_EQ(
-        h.send("POST", "/api/v1/security/tls", admin, Json{{"cert", ""}, {"key", ""}}).status,
-        400);
+    EXPECT_EQ(h.send("POST", "/api/v1/security/tls", admin, Json{{"cert", ""}, {"key", ""}}).status,
+              400);
 }
 
 TEST(Security, PutApplyExposure) {
     Harness h;
     const Client admin = h.boot_admin();
-    auto r = h.send("PUT", "/api/v1/security", admin,
-                    Json{{"session_idle_timeout_secs", 1200},
-                         {"allow_plain_http", true},
-                         {"wireguard",
-                          {{"enabled", false}, {"port", 51820}, {"peers", Json::array()}}},
-                         {"certificates", Json::array()}});
+    auto r =
+        h.send("PUT", "/api/v1/security", admin,
+               Json{{"session_idle_timeout_secs", 1200},
+                    {"allow_plain_http", true},
+                    {"wireguard", {{"enabled", false}, {"port", 51820}, {"peers", Json::array()}}},
+                    {"certificates", Json::array()}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["session_idle_timeout_secs"], 1200);
     EXPECT_EQ(r.json()["allow_plain_http"], true);
@@ -598,9 +598,9 @@ TEST(Io, MonitoringLogsAndIoHappyPaths) {
                          {"publish_interval_secs", 60},
                          {"include_diagnostics", false}});
     EXPECT_EQ(r.status, 200) << r.body;
-    expect_get_ok(h, admin,
-                  {"/api/v1/logs", "/api/v1/logs/sources", "/api/v1/logs/config",
-                   "/api/v1/logs/download"});
+    expect_get_ok(
+        h, admin,
+        {"/api/v1/logs", "/api/v1/logs/sources", "/api/v1/logs/config", "/api/v1/logs/download"});
     r = h.send("PUT", "/api/v1/logs/config", admin,
                Json{{"storage", "volatile"},
                     {"max_size_bytes", 10000000},
@@ -610,8 +610,8 @@ TEST(Io, MonitoringLogsAndIoHappyPaths) {
     expect_get_ok(h, admin,
                   {"/api/v1/io", "/api/v1/io/usb", "/api/v1/io/pci", "/api/v1/io/i2c",
                    "/api/v1/io/spi", "/api/v1/io/platform-panel"});
-    for (const char* p : {"/api/v1/io/i2c/scan?bus=0", "/api/v1/io/can/apply",
-                          "/api/v1/io/gpio/led0/toggle"}) {
+    for (const char* p :
+         {"/api/v1/io/i2c/scan?bus=0", "/api/v1/io/can/apply", "/api/v1/io/gpio/led0/toggle"}) {
         r = h.send("POST", p, admin);
         EXPECT_EQ(r.status, 200) << p << ": " << r.body;
     }
@@ -628,20 +628,20 @@ TEST(Io, McuFirmwareSignature) {
     std::size_t siglen = sizeof sig;
     EVP_MD_CTX* ctx = EVP_MD_CTX_new();
     ASSERT_EQ(EVP_DigestSignInit(ctx, nullptr, nullptr, nullptr, key), 1);
-    ASSERT_EQ(EVP_DigestSign(ctx, sig, &siglen,
-                             reinterpret_cast<const unsigned char*>(firmware.data()),
-                             firmware.size()),
-              1);
+    ASSERT_EQ(
+        EVP_DigestSign(ctx, sig, &siglen, reinterpret_cast<const unsigned char*>(firmware.data()),
+                       firmware.size()),
+        1);
     EVP_MD_CTX_free(ctx);
     EVP_PKEY_free(key);
     const std::string sig_hex = wc::hex_encode(std::string(reinterpret_cast<char*>(sig), siglen));
 
     wc::BoardManifest m;
     m.platform = "zion";
-    m.peripherals = {test::peripheral(
-        "mcu-stm32", "/dev/ttyACM0", wc::IoKind::Mcu,
-        {{"firmware_pubkey_ed25519",
-          wc::hex_encode(std::string(reinterpret_cast<char*>(pub), publen))}})};
+    m.peripherals = {
+        test::peripheral("mcu-stm32", "/dev/ttyACM0", wc::IoKind::Mcu,
+                         {{"firmware_pubkey_ed25519",
+                           wc::hex_encode(std::string(reinterpret_cast<char*>(pub), publen))}})};
     Harness h(m);
     const Client admin = h.boot_admin();
     const std::string good = "/api/v1/io/mcu/firmware?version=1.0.0&signature=" + sig_hex;
@@ -672,8 +672,7 @@ TEST(Io, StaleIfMatchRejected) {
     ASSERT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 200);
     body["serial_enabled"] = false;
     const auto put = [&](const std::string& match) {
-        return h.send("PUT", "/api/v1/io", admin, body, "application/json",
-                      {{"if-match", match}})
+        return h.send("PUT", "/api/v1/io", admin, body, "application/json", {{"if-match", match}})
             .status;
     };
     EXPECT_EQ(put(stale), 409);
@@ -687,8 +686,11 @@ TEST(Io, SerialApplyAndConflicts) {
         "can_enabled":true,"gpio":[],"gpio_enabled":true,"cameras":[],
         "cameras_enabled":true,"mcu":null,"board_leds":{}})");
     const auto port = [](const char* device, int baud, const char* owner) {
-        return Json{{"device", device}, {"enabled", true}, {"baud", baud},
-                    {"mode", "rs232"},  {"owner", owner}};
+        return Json{{"device", device},
+                    {"enabled", true},
+                    {"baud", baud},
+                    {"mode", "rs232"},
+                    {"owner", owner}};
     };
     body["serial"] = {port("/dev/ttyTHS0", 115200, "customer")};
     ASSERT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 200);
@@ -706,11 +708,9 @@ TEST(Services, VerbsReportRealFailure) {
     const Client admin = h.boot_admin();
     for (const char* verb : {"start", "stop", "restart"})
         EXPECT_EQ(
-            h.send("POST", std::string("/api/v1/services/sshd.service/") + verb, admin).status,
-            422)
+            h.send("POST", std::string("/api/v1/services/sshd.service/") + verb, admin).status, 422)
             << verb;
-    EXPECT_EQ(h.send("PUT", "/api/v1/services/sshd.service/enabled", admin,
-                     Json{{"enabled", true}})
+    EXPECT_EQ(h.send("PUT", "/api/v1/services/sshd.service/enabled", admin, Json{{"enabled", true}})
                   .status,
               422);
     int failed = 0;

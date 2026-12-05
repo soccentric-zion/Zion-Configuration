@@ -152,8 +152,9 @@ Response restart(Ctx& c) { return unit_action(c, "services.restart", &Systemd::r
 Response set_enabled(Ctx& c) {
     const Json body = c.body_json();
     if (!body.is_object() || !body.contains("enabled") || !body["enabled"].is_boolean())
-        throw Rejection(422, "Failed to deserialize the JSON body into the target type: "
-                             "expected boolean field `enabled`");
+        throw Rejection(422,
+                        "Failed to deserialize the JSON body into the target type: "
+                        "expected boolean field `enabled`");
     const bool enabled = body["enabled"].get<bool>();
     c.require_mutate_apps("services.enable");
     const auto& unit = c.params[0];

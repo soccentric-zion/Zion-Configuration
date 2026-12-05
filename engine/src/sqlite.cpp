@@ -27,8 +27,8 @@ void Statement::check(int rc) const {
 }
 
 Statement& Statement::bind(int i, const std::string& v) {
-    check(sqlite3_bind_text(stmt_.get(), i, v.data(), static_cast<int>(v.size()),
-                            SQLITE_TRANSIENT));
+    check(
+        sqlite3_bind_text(stmt_.get(), i, v.data(), static_cast<int>(v.size()), SQLITE_TRANSIENT));
     return *this;
 }
 Statement& Statement::bind(int i, const std::optional<std::string>& v) {
@@ -58,8 +58,6 @@ std::optional<std::string> Statement::opt_text(int col) const {
     if (sqlite3_column_type(stmt_.get(), col) == SQLITE_NULL) return std::nullopt;
     return text(col);
 }
-std::int64_t Statement::integer(int col) const {
-    return sqlite3_column_int64(stmt_.get(), col);
-}
+std::int64_t Statement::integer(int col) const { return sqlite3_column_int64(stmt_.get(), col); }
 
 }  // namespace wc::sql

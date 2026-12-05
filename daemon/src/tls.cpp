@@ -59,9 +59,9 @@ std::string key_pem(EVP_PKEY* k) {
 }
 
 void set_common_name(X509_NAME* name, const std::string& cn) {
-    check(X509_NAME_add_entry_by_txt(
-              name, "CN", MBSTRING_UTF8, reinterpret_cast<const unsigned char*>(cn.data()),
-              static_cast<int>(cn.size()), -1, 0) == 1,
+    check(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_UTF8,
+                                     reinterpret_cast<const unsigned char*>(cn.data()),
+                                     static_cast<int>(cn.size()), -1, 0) == 1,
           "invalid common name");
 }
 
@@ -183,11 +183,9 @@ bool ed25519_verify(const std::string& public_key, const std::string& message,
         public_key.size()));
     const MdCtx ctx(EVP_MD_CTX_new());
     const bool ok =
-        key && ctx &&
-        EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
+        key && ctx && EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
         EVP_DigestVerify(ctx.get(), reinterpret_cast<const unsigned char*>(signature.data()),
-                         signature.size(),
-                         reinterpret_cast<const unsigned char*>(message.data()),
+                         signature.size(), reinterpret_cast<const unsigned char*>(message.data()),
                          message.size()) == 1;
     ERR_clear_error();
     return ok;

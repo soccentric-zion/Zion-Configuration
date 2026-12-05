@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Zion-Configuration — per-repo validation gate.  See .claude/lib/validate-lib.sh.
 #
-#   quick   seconds. Manifest/schema parse + clippy & rustfmt.
+#   quick   seconds. Manifest/schema parse + cppcheck & clang-format.
 #   full    minutes. `make check` = build && test && lint.
 #
 # WebConfig: the on-device config daemon + UI. Ships into Zion-OS as the
@@ -46,13 +46,13 @@ assert "meta-webconfig layer.conf present for the OS build" \
 assert "layer.conf declares its collection" \
   'grep -qE "BBFILE_COLLECTIONS|LAYERDEPENDS|BBPATH" meta-webconfig/conf/layer.conf'
 
-check "clippy -D warnings + rustfmt --check" "cargo" 'make lint'
+check "cppcheck + clang-format" "docker" 'make lint'
 
 [ "$TIER" = "quick" ] && { report "$TIER"; exit $?; }
 
 # --- full ------------------------------------------------------------------
 
 # `make check` is the repo's own documented full gate: build && test && lint.
-check "full gate (build && test && lint)" "cargo" 'make check'
+check "full gate (build && test && lint)" "docker" 'make check'
 
 report "$TIER"

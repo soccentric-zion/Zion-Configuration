@@ -280,11 +280,10 @@ Response whoami(Ctx& c) {
     } catch (const wc::UserError&) {
         // report first boot when the store cannot be read, as before
     }
-    return json_response(
-        {{"username", session ? Json(session->username) : Json(nullptr)},
-         {"role", session ? Json(session->role) : Json(nullptr)},
-         {"csrf", csrf_token(session ? id : std::string(kAnonymousSession))},
-         {"first_boot", first_boot}});
+    return json_response({{"username", session ? Json(session->username) : Json(nullptr)},
+                          {"role", session ? Json(session->role) : Json(nullptr)},
+                          {"csrf", csrf_token(session ? id : std::string(kAnonymousSession))},
+                          {"first_boot", first_boot}});
 }
 
 Response first_boot(Ctx& c) {
@@ -297,8 +296,7 @@ Response first_boot(Ctx& c) {
     } catch (const wc::UserError&) {
         throw ApiError::internal();
     }
-    if (!users.needs_first_boot_admin())
-        throw ApiError::conflict("first-boot already completed");
+    if (!users.needs_first_boot_admin()) throw ApiError::conflict("first-boot already completed");
     try {
         users.add(f[0], f[1], wc::Role::Admin);
     } catch (const wc::UserError& e) {
@@ -349,19 +347,22 @@ Response guarded(F&& f) {
         if (e.kind() == K::NotFound) return error_response(404, "not found");
         return error_response(e.kind() == K::Version ? 409 : 422, e.what());
     } catch (const wc::ApplyError& e) {
-        if (e.kind() == wc::ApplyError::Kind::Validation)
-            return error_response(400, e.message());
+        if (e.kind() == wc::ApplyError::Kind::Validation) return error_response(400, e.message());
         return error_response(422, e.what());
     } catch (const wc::UserError& e) {
         using K = wc::UserError::Kind;
         switch (e.kind()) {
-            case K::NotFound: return error_response(404, "not found");
+            case K::NotFound:
+                return error_response(404, "not found");
             case K::Exists:
             case K::GroupExists:
             case K::MembershipExists:
-            case K::LastAdmin: return error_response(409, e.what());
-            case K::InvalidCredentials: return error_response(401, "unauthorized");
-            default: return error_response(400, e.what());
+            case K::LastAdmin:
+                return error_response(409, e.what());
+            case K::InvalidCredentials:
+                return error_response(401, "unauthorized");
+            default:
+                return error_response(400, e.what());
         }
     } catch (const SystemdError& e) {
         return error_response(422, e.what());
@@ -373,12 +374,18 @@ Response guarded(F&& f) {
 
 std::string mime_type(const wc::fs::path& p) {
     static const std::map<std::string, std::string> types = {
-        {".html", "text/html"},        {".js", "text/javascript"},
-        {".mjs", "text/javascript"},   {".css", "text/css"},
-        {".json", "application/json"}, {".svg", "image/svg+xml"},
-        {".png", "image/png"},         {".jpg", "image/jpeg"},
-        {".ico", "image/x-icon"},      {".woff2", "font/woff2"},
-        {".woff", "font/woff"},        {".txt", "text/plain"},
+        {".html", "text/html"},
+        {".js", "text/javascript"},
+        {".mjs", "text/javascript"},
+        {".css", "text/css"},
+        {".json", "application/json"},
+        {".svg", "image/svg+xml"},
+        {".png", "image/png"},
+        {".jpg", "image/jpeg"},
+        {".ico", "image/x-icon"},
+        {".woff2", "font/woff2"},
+        {".woff", "font/woff"},
+        {".txt", "text/plain"},
         {".webmanifest", "application/manifest+json"}};
     const auto it = types.find(p.extension().string());
     return it == types.end() ? "application/octet-stream" : it->second;
@@ -490,7 +497,8 @@ void LoginThrottle::record_success(const std::string& username) {
 
 Engine::Engine(wc::ConfigStore s, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals,
                const wc::WifiRadio& radio)
-    : store(std::move(s)), sysroot(std::move(root)),
+    : store(std::move(s)),
+      sysroot(std::move(root)),
       appliers_(wc::all_appliers(peripherals, radio)) {}
 
 const wc::Applier* Engine::find(const std::string& id) const {
@@ -688,8 +696,7 @@ void App::alert_tick(std::uint64_t now) {
     }
     wc::Vitals vitals = wc::read_vitals(app.engine->sysroot);
     vitals.cert_expiries = wc::cert_expiries(config.security.certificates, now);
-    const auto rules =
-        wc::merge_defaults(app.manifest.default_alert_rules, config.alerts.rules);
+    const auto rules = wc::merge_defaults(app.manifest.default_alert_rules, config.alerts.rules);
     for (const auto& e : app.alert_engine.evaluate(rules, vitals, now)) {
         record(e);
         for (const auto& rule : rules) {
@@ -717,8 +724,7 @@ std::pair<std::vector<std::string>, std::optional<std::string>> parse_journal_fo
 
 std::string App::sse_tick(std::optional<std::string>& cursor) {
     const wc::Sysroot& root = state_->engine->sysroot;
-    const Json vitals =
-        root.is_real_root() ? Json(wc::read_vitals(root)) : Json{{"tick", 0}};
+    const Json vitals = root.is_real_root() ? Json(wc::read_vitals(root)) : Json{{"tick", 0}};
     std::string out = "event: vitals\ndata: " + dump(vitals) + "\n\n";
     if (!root.is_real_root()) return out;
     std::vector<std::string> args = {"--no-pager", "--output=json"};

@@ -10,8 +10,8 @@ namespace wc {
 
 namespace {
 
-constexpr std::array<const char*, 12> kKinds = {"serial", "can",    "gpio",    "i2c",
-                                                "spi",    "mcu",    "fpga",    "pru",
+constexpr std::array<const char*, 12> kKinds = {"serial", "can",     "gpio",    "i2c",
+                                                "spi",    "mcu",     "fpga",    "pru",
                                                 "camera", "display", "thermal", "net"};
 
 // YAML core-schema scalar resolution; quoted scalars stay strings.

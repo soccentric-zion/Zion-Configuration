@@ -291,7 +291,8 @@ TEST(Journald, Validation) {
     EXPECT_FALSE(valid(a, syslog_config("-e", 514, "tcp", true)));
 }
 TEST(Journald, Forwarder) {
-    const auto tcp = wc::render_syslog_forwarder(syslog_config("logs.example.com", 514, "tcp", true));
+    const auto tcp =
+        wc::render_syslog_forwarder(syslog_config("logs.example.com", 514, "tcp", true));
     ASSERT_TRUE(tcp);
     EXPECT_TRUE(has(*tcp, "nc logs.example.com 514"));
     EXPECT_FALSE(has(*tcp, "nc -u"));
@@ -342,8 +343,8 @@ std::string unit_for(const Config& c) {
 
 TEST(Networkd, RendersStaticMacAndDhcp) {
     const auto s = unit_for(net({eth("eth0", false, "192.168.1.10", 24, "192.168.1.1")}));
-    for (const char* x : {"Name=eth0", "Address=192.168.1.10/24", "Gateway=192.168.1.1",
-                          "RequiredForOnline=yes"})
+    for (const char* x :
+         {"Name=eth0", "Address=192.168.1.10/24", "Gateway=192.168.1.1", "RequiredForOnline=yes"})
         EXPECT_TRUE(has(s, x)) << x;
     auto i = eth("eth0", true);
     i.mac_address = "AA:BB:CC:DD:EE:FF";
@@ -356,8 +357,8 @@ TEST(Networkd, Validation) {
     auto bad_mac = eth("eth0", true);
     bad_mac.mac_address = "not-a-mac";
     EXPECT_TRUE(has(why(a, net({bad_mac})), "invalid MAC address"));
-    EXPECT_TRUE(has(why(a, net({eth("eth0", false, "192.168.1.10", 24, "10.0.0.1")})),
-                    "not in subnet"));
+    EXPECT_TRUE(
+        has(why(a, net({eth("eth0", false, "192.168.1.10", 24, "10.0.0.1")})), "not in subnet"));
     EXPECT_TRUE(has(why(a, net({eth("eth0", false, "192.168.1.10", 24),
                                 eth("eth1", false, "192.168.1.10", 24)})),
                     "duplicate IP"));
@@ -456,9 +457,10 @@ TEST(Ssh, Validation) {
     const wc::SshApplier a;
     EXPECT_FALSE(valid(a, keys("-----BEGIN OPENSSH PRIVATE KEY-----\n...")));
     EXPECT_FALSE(valid(a, keys("not-a-key")));
-    EXPECT_TRUE(valid(a, keys("# admin laptop\nssh-ed25519 "
-                              "AAAAC3NzaC1lZDI1NTE5AAAAIILd+yzrE8pXGzqE8pXGzqE8pXGzqE8pX "
-                              "admin@laptop\nssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQ== ops@host\n")));
+    EXPECT_TRUE(
+        valid(a, keys("# admin laptop\nssh-ed25519 "
+                      "AAAAC3NzaC1lZDI1NTE5AAAAIILd+yzrE8pXGzqE8pXGzqE8pXGzqE8pX "
+                      "admin@laptop\nssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQ== ops@host\n")));
 }
 TEST(Ssh, WritesRemovesAndRollsBack) {
     TempDir d;
@@ -603,6 +605,5 @@ TEST(WireGuard, WritesConfigWithTestKeyOffRealRoot) {
     TempDir d;
     wc::WireGuardApplier{}.apply(d.sysroot(), wg("PUB1", "10.0.0.2/32"));
     EXPECT_TRUE(has(slurp(d / "etc/wireguard/wg0.conf"), "TEST-PRIVATE-KEY-DO-NOT-USE"));
-    EXPECT_EQ(slurp(d.sysroot().webconfig_dir() / "wireguard.key"),
-              "TEST-PRIVATE-KEY-DO-NOT-USE");
+    EXPECT_EQ(slurp(d.sysroot().webconfig_dir() / "wireguard.key"), "TEST-PRIVATE-KEY-DO-NOT-USE");
 }
