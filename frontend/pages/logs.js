@@ -1,5 +1,4 @@
-// Logs page (spec §4.6): journal viewer, journald storage config, audit log,
-// and a full journal export download.
+// Logs: journal viewer, journald storage policy, audit log and export.
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
@@ -28,7 +27,7 @@ export async function render(api, store) {
     el('strong', {}, source.label || source.id || 'Unknown'),
     el('code', {}, source.id || '—'),
     el('span', { class: 'source-description' }, source.description || '—'),
-    el('span', { class: source.available ? 'status-badge status-ok' : 'status-badge' }, source.available ? 'Available' : 'Unavailable'),
+    el('span', { class: source.available ? 'badge badge-success' : 'badge badge-neutral' }, source.available ? 'Available' : 'Not in this image'),
   ]);
   const sourceList = Table({
     columns: ['Source', 'Identifier', 'Description', 'Status'],
@@ -36,13 +35,29 @@ export async function render(api, store) {
   }, sourceRows).element;
   const sourcesCard = Card({
     title: 'Available log sources',
-    subtitle: 'Sources exposed by this Linux image and the WebConfig daemon.',
+    subtitle: 'What this image can provide.',
   }, sourceList);
 
   // ---------- Journal viewer ----------
-  const unit = Field({ label: 'Unit', placeholder: 'e.g. webconfigd.service' });
-  const priority = Field({ label: 'Priority (0-7)', placeholder: '0=emerg … 7=debug' });
-  const limit = Field({ label: 'Limit', type: 'number', value: '200' });
+  // Units come from the services this board allowlists; any other unit name
+  // can still be typed.
+  let units = [];
+  try { units = (await api.get('/api/v1/services/health')).map(row => row.unit); } catch (_) { /* free text only */ }
+  const unit = Field({ label: 'Service', placeholder: 'All services' });
+  const unitList = el('datalist', { id: 'log-units' }, ...units.map(u => el('option', { value: u })));
+  unit.input.setAttribute('list', 'log-units');
+  const priority = Field({
+    label: 'Lowest severity shown', type: 'select', value: '6',
+    options: [
+      { value: '0', label: 'Emergency' }, { value: '1', label: 'Alert' }, { value: '2', label: 'Critical' },
+      { value: '3', label: 'Error' }, { value: '4', label: 'Warning' }, { value: '5', label: 'Notice' },
+      { value: '6', label: 'Info' }, { value: '7', label: 'Debug (everything)' },
+    ],
+  });
+  const limit = Field({
+    label: 'Lines', type: 'select', value: '200',
+    options: ['100', '200', '500', '1000', '5000'].map(v => ({ value: v, label: v })),
+  });
   const pre = el('pre', { class: 'log-viewer' });
 
   async function loadLogs() {
@@ -83,9 +98,9 @@ export async function render(api, store) {
 
   const viewerCard = Card({
     title: 'System logs',
-    subtitle: 'Filter and inspect recent journal lines from the device, or follow live over SSE.',
+    subtitle: 'Recent journal lines, filtered here; "Follow" streams new lines as they arrive.',
     footer: ActionList(
-      ActionRow('Download export', 'Save the journal as a text file. With a unit set, exports just that unit (spec §4.6 per-unit export).', Button({
+      ActionRow('Download export', 'Save the journal as a text file. With a unit set, only that unit is exported.', Button({
         variant: 'outline',
         onClick: async () => {
           const q = new URLSearchParams();
@@ -97,7 +112,7 @@ export async function render(api, store) {
       }, 'Download export')),
       ActionRow('Clear viewer', 'Remove the currently displayed log lines without changing stored logs.', Button({ variant: 'outline', onClick: () => { pre.textContent = ''; } }, 'Clear')),
       ActionRow('Load logs', 'Fetch journal lines using the selected unit, priority, and limit filters.', Button({ onClick: loadLogs }, 'Load'))),
-  }, el('div', { class: 'field-row' }, unit.wrap, priority.wrap, limit.wrap), followToggle.wrap, pre);
+  }, el('div', { class: 'form-grid', 'data-no-dirty': '' }, unit.wrap, unitList, priority.wrap, limit.wrap), el('div', { 'data-no-dirty': '' }, followToggle.wrap), pre);
 
   // ---------- Journald config ----------
   const storage = Field({
@@ -136,15 +151,15 @@ export async function render(api, store) {
   await loadAudit();
   const auditCard = Card({
     title: 'Audit log',
-    subtitle: 'Administrative actions recorded by WebConfig. The audit log is append-only (spec §4.8) — it is not deletable from the UI; only a full factory reset wipes it.',
+    subtitle: 'Every administrative action, append-only. Only a factory reset clears it.',
     footer: ActionList(
       ActionRow('Refresh audit log', 'Reload the recorded administrative actions from the device.', Button({ variant: 'outline', onClick: loadAudit }, 'Refresh')),
     ),
   }, auditPre);
 
   return el('div', {},
-    el('div', { class: 'page-header' }, el('h1', {}, 'Logs'), el('p', {}, 'Journal viewer, local storage policy, and the audit trail.')),
-    sourcesCard, viewerCard, configCard, auditCard);
+    el('div', { class: 'page-header' }, el('h1', {}, 'Logs')),
+    viewerCard, configCard, auditCard, sourcesCard);
 }
 
 function downloadText(name, text) {

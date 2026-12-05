@@ -12,8 +12,8 @@
 .sidebar {
   width: var(--sidebar-width);
   flex: 0 0 auto;
-  background: var(--muted);
-  border-right: none;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border);
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -29,10 +29,10 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  padding: calc(60px + var(--space-3)) var(--space-3) var(--space-3);
+  padding: calc(60px + var(--space-4)) var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 
 .sidebar-nav::-webkit-scrollbar {
@@ -126,8 +126,8 @@
   align-items: center;
   gap: var(--space-3);
   padding: 0 max(var(--space-5), calc((100vw - var(--content-max-width) - var(--sidebar-width)) / 2 + var(--space-5))) 0 max(var(--space-5), calc((100vw - var(--content-max-width) - var(--sidebar-width)) / 2 + var(--space-5)));
-  border-bottom: none;
-  background: var(--muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
   box-shadow: none;
   position: fixed;
   left: 0;
@@ -148,29 +148,47 @@
   white-space: nowrap;
 }
 
+.topbar-brand {
+  color: var(--foreground);
+  text-decoration: none;
+}
+
 .topbar-brand .logo-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--primary), var(--primary-light));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  flex: 0 0 auto;
 }
 
 .topbar .page-title {
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-heading {
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.page-crumb {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.page-crumb::after {
+  content: "/";
+  margin-left: var(--space-2);
+  color: var(--border-strong);
+}
+
+.topbar-session {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 .topbar .spacer {

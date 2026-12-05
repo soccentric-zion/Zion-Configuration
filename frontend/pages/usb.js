@@ -15,6 +15,6 @@ export async function render(api) {
         el('code', {}, device.product_id),
         device.description || '-',
     ])).element;
-    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'USB'), el('p', {}, 'Inspect live USB devices discovered by lsusb.')),
+    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'USB')),
         data.available && devices.length ? Card({ title: 'Connected USB devices', subtitle: 'Live inventory from lsusb.', }, table) : EmptyState({ title: data.error || 'No USB devices detected' }));
 }

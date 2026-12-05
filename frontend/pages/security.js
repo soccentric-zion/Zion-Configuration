@@ -104,7 +104,7 @@ export async function render(api, store) {
   ]);
   const certsCard = Card({
     title: 'Certificates',
-    subtitle: 'CA + client certs for MQTT/VPN, stored on the device and referenced elsewhere. Expiry feeds the alert engine.',
+    subtitle: 'CA and client certificates for MQTT and VPN. Expiry dates feed the certificate alarm.',
     footer: ActionList(ActionRow('Upload certificate', 'Add a CA or client cert to the device store. The PEM is validated before it is saved.', Button({
       onClick: async () => {
         const v = await formDialog({
@@ -135,7 +135,7 @@ export async function render(api, store) {
       el('div', { class: 'row text-sm' }, el('strong', {}, p.interface + ':'), (p.open_services || []).join(', ') || 'none'))));
 
   return el('div', {},
-    el('div', { class: 'page-header' }, el('h1', {}, 'Security'), el('p', {}, 'Sessions, WireGuard, TLS, and exposure/trust posture.')),
+    el('div', { class: 'page-header' }, el('h1', {}, 'Security')),
     configCard,
     el('div', { class: 'card-grid' }, tlsCard, csrCard, certsCard, exposureCard));
 }

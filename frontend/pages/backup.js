@@ -124,7 +124,7 @@ export async function render(api, store) {
     }, serverUrl.wrap, el('div', { class: 'toggle-stack' }, remoteEnabled.wrap, backupEnabled.wrap, restoreEnabled.wrap), connectionStatus);
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Backup & Restore'), el('p', {}, 'Protect, inspect, and restore the device configuration.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'Backup & Restore')),
         remoteCard,
         card);
 }

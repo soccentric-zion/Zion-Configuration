@@ -38,11 +38,10 @@ export async function render(api, store) {
 
     return el('div', {},
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Remote Updates'),
-            el('p', {}, 'Configure and check the remote server used for update availability.')),
+            el('h1', {}, 'Remote Updates')),
         Card({
             title: 'Remote update service',
-            subtitle: 'Remote checks are notify-only; signed bundles are installed from the local Updates page.',
+            subtitle: 'Checks only tell you an update exists; install it from the Update tab.',
             footer: ActionList(
                 ActionRow('Save server', 'Store the remote update server configuration.', Button({ onClick: save }, 'Save')),
                 ActionRow('Check for updates', 'Ask the configured server for compatible update status.', Button({ variant: 'outline', onClick: check }, 'Check now')),

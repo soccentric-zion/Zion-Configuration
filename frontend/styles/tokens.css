@@ -1,6 +1,5 @@
-/* Design tokens — shadcn/ui-inspired light theme. Zinc neutral scale +
-  light-blue accent. Every color/spacing/radius value used elsewhere in the
-   stylesheet is defined here so the whole theme can be retuned in one file. */
+/* Design tokens. Every color, spacing and radius value used elsewhere in the
+   stylesheet is defined here, so the whole theme can be retuned in one file. */
 
 :root {
   /* Neutrals (zinc scale) */
@@ -15,54 +14,66 @@
   --zinc-800: #27272a;
   --zinc-900: #18181b;
 
-  /* Semantic surface colors */
-  --background: #f8fafc;
-  --foreground: var(--zinc-900);
-  --muted: var(--zinc-100);
-  --muted-foreground: var(--zinc-500);
-  --card: #ffffff;
-  --card-foreground: var(--zinc-900);
-  --popover: #ffffff;
-  --popover-foreground: var(--zinc-900);
-  --border: var(--zinc-200);
-  --input: var(--zinc-200);
-  --ring: #93c5fd;
+  /* Semantic colors. Each is light-dark(day, night): the theme follows the
+     operator's system setting, so a dim equipment cabinet gets the dark one. */
+  color-scheme: light dark;
+  --background: light-dark(#f4f6f5, #0d1416);
+  --foreground: light-dark(#111a1c, #e4ecee);
+  --muted: light-dark(#eaeeed, #152024);
+  --muted-foreground: light-dark(#56656a, #93a4ab);
+  --card: light-dark(#ffffff, #131c1f);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --border: light-dark(#d9e0df, #243238);
+  --border-strong: light-dark(#b9c4c3, #34474f);
+  --input: light-dark(#cfd8d7, #2b3b42);
+  --input-bg: light-dark(#ffffff, #0f181b);
+  --ring: light-dark(#5fb8ad, #2f9e92);
 
-  /* Accent (light blue) */
-  --primary: #0ea5e9;
-  --primary-foreground: #ffffff;
-  --primary-hover: #0284c7;
-  --primary-light: #7dd3fc;
-  --sidebar-bg: var(--muted);
-  --secondary: var(--zinc-100);
-  --secondary-foreground: var(--zinc-900);
-  --secondary-hover: var(--zinc-200);
-  --accent: var(--zinc-100);
-  --accent-foreground: var(--zinc-900);
+  /* Brand: deep instrument teal, used for the mark and the primary action. */
+  --brand: light-dark(#0b4f4c, #0f6a65);
+  --brand-ink: #e6fbf7;
+  --primary: light-dark(#0d6e68, #34c3b3);
+  --primary-foreground: light-dark(#ffffff, #04211f);
+  --primary-hover: light-dark(#0a5853, #5ad6c8);
+  --primary-light: light-dark(#d5efeb, #123a38);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --secondary-hover: light-dark(#dde4e3, #1c2a2f);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
 
   /* Status colors */
-  --success: #16a34a;
-  --success-bg: #f0fdf4;
-  --success-border: #bbf7d0;
-  --warning: #d97706;
-  --warning-bg: #fffbeb;
-  --warning-border: #fde68a;
-  --destructive: #dc2626;
-  --destructive-bg: #fef2f2;
-  --destructive-border: #fecaca;
-  --destructive-foreground: #ffffff;
-  --info: #0284c7;
-  --info-bg: #f0f9ff;
-  --info-border: #bae6fd;
+  --success: light-dark(#15803d, #4ade80);
+  --success-bg: light-dark(#ecfdf3, #0f2a1b);
+  --success-border: light-dark(#b7ebc9, #1d4d31);
+  --warning: light-dark(#b45309, #fbbf24);
+  --warning-bg: light-dark(#fff8eb, #2d230c);
+  --warning-border: light-dark(#f8d99a, #5a4513);
+  --warning-foreground: light-dark(#7c3a06, #fde68a);
+  --destructive: light-dark(#c81e1e, #f87171);
+  --destructive-hover: light-dark(#a61b1b, #fca5a5);
+  --destructive-bg: light-dark(#fef2f2, #2e1414);
+  --destructive-border: light-dark(#f6c7c7, #5c2424);
+  --destructive-foreground: light-dark(#ffffff, #2a0606);
+  --info: light-dark(#0e6a8a, #67c6e6);
+  --info-bg: light-dark(#eef8fb, #0f2630);
+  --info-border: light-dark(#bfe3ee, #1d4655);
+  --toast-bg: light-dark(#111a1c, #e4ecee);
+  --toast-fg: light-dark(#ffffff, #0d1416);
+  --log-bg: #0b1214;
+  --log-fg: #d8e4e6;
+  --log-muted: #6b7d84;
 
   /* Sidebar */
   --sidebar-bg: var(--background);
-  --sidebar-border: transparent;
-  --sidebar-foreground: var(--zinc-700);
-  --sidebar-muted: var(--zinc-500);
-  --sidebar-active-bg: #eff6ff;
-  --sidebar-active-foreground: var(--primary);
-  --sidebar-hover-bg: var(--zinc-100);
+  --sidebar-border: var(--border);
+  --sidebar-foreground: light-dark(#2a383c, #c9d6d9);
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-active-bg: var(--primary-light);
+  --sidebar-active-foreground: light-dark(#0a4f4a, #8ee8dc);
+  --sidebar-hover-bg: var(--muted);
 
   /* Shape */
   --radius: 0.625rem;

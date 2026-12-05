@@ -20,6 +20,6 @@ export async function render(api) {
         veritySection,
         signingKeySection);
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Secure Boot'), el('p', {}, 'Read-only platform integrity and trusted hardware status.')),
-        Card({ title: 'Trust status', subtitle: 'Secure boot, TPM, verity, and encryption posture reported by the device.' }, trustBody));
+        el('div', { class: 'page-header' }, el('h1', {}, 'Secure Boot')),
+        Card({ title: 'Trust status' }, trustBody));
 }

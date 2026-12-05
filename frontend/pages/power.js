@@ -21,7 +21,7 @@ export function render(api, store) {
     }, 'Reboot');
 
     const shutdown = Button({
-        variant: 'outline',
+        variant: 'destructive-outline',
         onClick: async () => {
             if (!await confirmDialog({
                 title: 'Shut down device?',
@@ -43,7 +43,6 @@ export function render(api, store) {
 
     return el('div', { class: 'power-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Power'),
-            el('p', {}, 'Safely reboot or shut down the device.')),
+            el('h1', {}, 'Power')),
         powerCard);
 }

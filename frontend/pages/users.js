@@ -20,7 +20,6 @@ export async function render(api, store) {
         const role = Field({
             type: 'select',
             value: user.role,
-            help: 'Controls which pages and administrative actions this account can use.',
             options: ['admin', 'operator', 'viewer'].map(value => ({ value, label: value })),
         });
         role.input.style.width = 'auto';
@@ -82,17 +81,6 @@ export async function render(api, store) {
         ? Table({ columns: ['User', 'Role', 'Groups', ''], caption: 'Users' }, userRows).element
         : EmptyState({ title: 'No users configured' }));
 
-    const rootPassword = Field({ label: 'New root password (min 8)', type: 'password' });
-    const rootCard = Card({ title: 'Root password', subtitle: 'Change the Linux root password used for local administration.' }, rootPassword.wrap,
-        ActionList(ActionRow('Set root password', 'Replace the current root password with the new value.', Button({
-            onClick: async () => {
-                if (rootPassword.get().length < 8) { store.toast('Password must be at least 8 characters', 'error'); return; }
-                await api.post('/api/v1/system/root-password', { password: rootPassword.get() });
-                store.toast('Root password set', 'success');
-                rootPassword.set('');
-            },
-        }, 'Set password'))));
-
     const groupCards = (groups || []).map((group) => {
         const membersList = group.members || [];
         const available = (users || []).filter(user => !membersList.includes(user.username));
@@ -106,7 +94,6 @@ export async function render(api, store) {
         });
         const members = membersList.length
             ? el('div', { class: 'stack' },
-                el('div', { class: 'field-help' }, 'Accounts currently assigned to this group.'),
                 ...membersList.map(username => el('div', { class: 'row' },
                     el('span', {}, username),
                     Button({
@@ -120,7 +107,6 @@ export async function render(api, store) {
             : el('p', { class: 'muted' }, 'No members assigned. Add an account below to grant this group membership.');
         return Card({
             title: group.name,
-            subtitle: 'Group membership and assignment controls.',
             footer: ActionList(
                 ActionRow('Assign user', 'Add a selected account to this group.', Button({
                     onClick: async () => {
@@ -154,9 +140,8 @@ export async function render(api, store) {
     });
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Users & Groups'), el('p', {}, 'Manage local accounts, roles, groups, and group membership.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'Users'), el('p', {}, 'Admins change everything; operators run and configure apps; viewers only read. The Linux root password is under SSH & console.')),
         usersCard,
-        rootCard,
         groupsHeader,
         groupCards.length
             ? el('div', { class: 'card-grid' }, ...groupCards)

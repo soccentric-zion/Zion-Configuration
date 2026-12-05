@@ -2,52 +2,70 @@ import { el } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 
 /**
- * Sidebar({ navItems, onNavigate }) -> { element, setActive }
- * navItems: [{ id, label, icon, category }]
+ * Sidebar({ sections, pagesOf, onNavigate }) -> { element, setActive, refresh }
+ *
+ * One entry per task section. A section opens the page last visited in it
+ * (or its first page); the section's other pages are tabs above the content.
+ * `pagesOf(sectionId)` returns the pages visible to this session, so a
+ * section with none (e.g. no admin role, no declared hardware) is hidden.
  */
-export function Sidebar({ navItems, onNavigate }) {
+export function Sidebar({ sections, pagesOf, onNavigate }) {
   const links = new Map();
+  const lastVisited = new Map();
+  const nav = el('nav', { class: 'sidebar-nav', 'aria-label': 'Main' });
+  let activeSection = null;
 
-  const groupedItems = new Map();
-  for (const item of navItems) {
-    const category = item.category || 'Configuration';
-    if (!groupedItems.has(category)) groupedItems.set(category, []);
-    groupedItems.get(category).push(item);
+  function targetOf(sectionId) {
+    const pages = pagesOf(sectionId);
+    const last = lastVisited.get(sectionId);
+    return pages.some(p => p.id === last) ? last : (pages[0] && pages[0].id);
   }
 
-  const nav = el('nav', { class: 'sidebar-nav', 'aria-label': 'Main' },
-    ...[...groupedItems].flatMap(([category, items]) => [
-      el('div', { class: 'sidebar-section-label' }, category),
-      ...items.map((item) => {
-        // preventDefault: the real `href` is there for right-click/"open in new
-        // tab"/accessibility, but a plain click must go through onNavigate()
-        // so the router's unsaved-changes guard (core/dirty-guard.js) gets a
-        // chance to run *before* the hash — and therefore the page — changes.
-        const link = el('a', {
-          href: `#/${item.id}`,
-          class: 'sidebar-link',
-          'data-route': item.id,
-          onclick: (e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // let modified clicks open normally
-            e.preventDefault();
-            onNavigate && onNavigate(item.id);
-          },
-        }, icon(item.icon), el('span', { class: 'label' }, item.label));
-        links.set(item.id, link);
-        return link;
-      }),
-    ]));
+  function refresh() {
+    links.clear();
+    const items = sections.filter(section => pagesOf(section.id).length).map((section) => {
+      // The real href keeps right-click / open-in-new-tab working; a plain
+      // click goes through onNavigate so the unsaved-changes guard runs
+      // before the page changes.
+      const link = el('a', {
+        href: `#/${targetOf(section.id)}`,
+        class: 'sidebar-link',
+        'data-section': section.id,
+        onclick: (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+          e.preventDefault();
+          const target = targetOf(section.id);
+          if (target && onNavigate) onNavigate(target);
+        },
+      }, icon(section.icon), el('span', { class: 'label' }, section.label));
+      links.set(section.id, link);
+      return link;
+    });
+    nav.replaceChildren(...items);
+    if (activeSection) markActive(activeSection);
+  }
 
-  const element = el('aside', { class: 'sidebar', id: 'sidebar' }, nav);
-
-  function setActive(routeId) {
+  function markActive(sectionId) {
     for (const [id, link] of links) {
-      const isActive = id === routeId;
+      const isActive = id === sectionId;
       link.classList.toggle('active', isActive);
       if (isActive) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
   }
 
-  return { element, setActive };
+  /** setActive(sectionId, routeId): highlight the section, remember the page. */
+  function setActive(sectionId, routeId) {
+    activeSection = sectionId;
+    if (sectionId && routeId) {
+      lastVisited.set(sectionId, routeId);
+      const link = links.get(sectionId);
+      if (link) link.setAttribute('href', `#/${routeId}`);
+    }
+    markActive(sectionId);
+  }
+
+  const element = el('aside', { class: 'sidebar', id: 'sidebar' }, nav);
+  refresh();
+  return { element, setActive, refresh };
 }

@@ -100,7 +100,7 @@
 }
 
 .btn-destructive:hover:not(:disabled) {
-  background: #b91c1c;
+  background: var(--destructive-hover);
 }
 
 .btn-destructive-outline {
@@ -144,7 +144,7 @@
 }
 
 .card-header {
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -163,7 +163,7 @@
 }
 
 .card-body {
-  padding: var(--space-6);
+  padding: var(--space-5);
 }
 
 .card-body>*+* {
@@ -176,7 +176,7 @@
 }
 
 .card-footer {
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--border);
   background: var(--card);
   display: flex;
@@ -187,7 +187,7 @@
 
 .card-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: var(--space-5);
 }
 
@@ -251,11 +251,11 @@ textarea.input {
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--input);
-  background: var(--background);
+  background: var(--input-bg);
   font-size: var(--text-sm);
   color: var(--foreground);
   width: 100%;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .04);
+  box-shadow: none;
   transition: border-color var(--duration-fast) var(--ease);
 }
 
@@ -264,7 +264,7 @@ textarea.input {
 }
 
 .input:hover {
-  border-color: var(--zinc-300);
+  border-color: var(--border-strong);
 }
 
 textarea.input {
@@ -283,7 +283,8 @@ textarea.input {
 
 .form-grid {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4) var(--space-5);
 }
 
 .form-grid>.field,
@@ -339,7 +340,7 @@ textarea.input {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--card);
   box-shadow: var(--shadow-sm);
   transition: transform var(--duration-fast) var(--ease);
 }
@@ -474,7 +475,7 @@ textarea.input {
 }
 
 .dot-unknown {
-  background: var(--zinc-300);
+  background: var(--border-strong);
 }
 
 /* ---------- Toast ---------- */
@@ -490,8 +491,8 @@ textarea.input {
 }
 
 .toast {
-  background: var(--zinc-900);
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-fg);
   padding: 10px 14px;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
@@ -503,11 +504,11 @@ textarea.input {
 }
 
 .toast-success {
-  background: #14532d;
+  background: var(--success);
 }
 
 .toast-error {
-  background: #7f1d1d;
+  background: var(--destructive);
 }
 
 .toast-dismiss {
@@ -616,7 +617,7 @@ textarea.input {
 }
 .callout-warning {
   background: var(--warning-bg);
-  color: #92400e;
+  color: var(--warning-foreground);
   border-color: var(--warning-border);
 }
 
@@ -626,7 +627,7 @@ textarea.input {
   top: var(--topbar-height);
   z-index: 15;
   background: var(--warning-bg);
-  color: #92400e;
+  color: var(--warning-foreground);
   border-bottom: 1px solid var(--warning-border);
   padding: 10px var(--space-5);
   display: flex;
@@ -672,7 +673,7 @@ textarea.input {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--zinc-100) 25%, var(--zinc-200) 37%, var(--zinc-100) 63%);
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 37%, var(--muted) 63%);
   background-size: 400% 100%;
   animation: skeleton-shine 1.4s ease infinite;
   border-radius: var(--radius-md);
@@ -853,7 +854,7 @@ textarea.input {
 
 .search-trigger:hover {
   background: var(--card);
-  border-color: var(--zinc-300);
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
@@ -911,7 +912,7 @@ textarea.input {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--zinc-300);
+  background: var(--border-strong);
   flex: 0 0 auto;
   position: relative;
 }

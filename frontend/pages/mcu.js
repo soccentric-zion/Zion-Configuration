@@ -14,7 +14,7 @@ export async function render(api, store) {
     const mcu = (data.manifest || []).find(peripheral => peripheral.kind === 'mcu');
     if (!mcu) {
         return el('div', {},
-            el('div', { class: 'page-header' }, el('h1', {}, 'MCU'), el('p', {}, 'Companion microcontroller settings and firmware.')),
+            el('div', { class: 'page-header' }, el('h1', {}, 'MCU')),
             EmptyState({ title: 'No companion MCU on this board' }));
     }
 
@@ -73,7 +73,7 @@ export async function render(api, store) {
     };
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'MCU'), el('p', {}, 'Configure the companion microcontroller and stage signed firmware.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'MCU')),
         firmwareCard,
         Card({ title: 'MCU actions', subtitle: 'Persist settings separately from firmware staging.' }, ActionList(ActionRow('Save MCU settings', 'Persist the settings defined by the board manifest schema.', Button({ onClick: saveSettings }, 'Save settings')))));
 }

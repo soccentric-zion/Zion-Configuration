@@ -45,8 +45,8 @@ export async function render(api, store) {
     }
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Firewall'), el('p', {}, 'Control which services are exposed by default and on each network interface.')),
-        Card({ title: 'Service and port policy', subtitle: 'Changes are applied through the network confirmation workflow.', footer: ActionList(ActionRow('Save and apply', 'Write the firewall policy and apply it to the device.', Button({ onClick: save }, 'Apply settings'))) }, enabled.wrap, services.wrap, openPorts.wrap, ...ifaceFields.flatMap(fields => [fields.services.wrap, fields.ports.wrap])));
+        el('div', { class: 'page-header' }, el('h1', {}, 'Firewall')),
+        Card({ title: 'Service and port policy', subtitle: 'Applied on trial, like network changes: keep it within the confirm window or it rolls back.', footer: ActionList(ActionRow('Save and apply', 'Write the firewall policy and apply it to the device.', Button({ onClick: save }, 'Apply settings'))) }, enabled.wrap, services.wrap, openPorts.wrap, ...ifaceFields.flatMap(fields => [fields.services.wrap, fields.ports.wrap])));
 }
 
 function splitValues(value) {

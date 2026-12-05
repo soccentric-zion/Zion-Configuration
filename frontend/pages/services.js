@@ -83,7 +83,7 @@ export async function render(api, store) {
   }));
 
   return el('div', {},
-    el('div', { class: 'page-header' }, el('h1', {}, 'Services & Apps'), el('p', {}, 'Manage curated system services and application settings.')),
-    Card({ title: 'Services', subtitle: 'Curated systemd units allowed by the board manifest; status and boot enablement are shown here.' }, servicesTable),
+    el('div', { class: 'page-header' }, el('h1', {}, 'Services & Apps')),
+    Card({ title: 'Services', subtitle: 'Services this board allows WebConfig to manage.' }, servicesTable),
     ...appSettingsCards);
 }

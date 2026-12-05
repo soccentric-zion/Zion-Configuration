@@ -16,6 +16,6 @@ export async function render(api) {
         el('code', {}, device.revision || '-'),
         device.description || '-',
     ])).element;
-    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'PCI'), el('p', {}, 'Inspect live PCI devices discovered by lspci.')),
+    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'PCI')),
         data.available && devices.length ? Card({ title: 'Connected PCI devices', subtitle: 'Live inventory from lspci.', }, table) : EmptyState({ title: data.error || 'No PCI devices detected' }));
 }

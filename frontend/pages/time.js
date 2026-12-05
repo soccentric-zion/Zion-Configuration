@@ -80,7 +80,6 @@ export async function render(api, store) {
 
     const timeCard = Card({
         title: 'Time and synchronization',
-        subtitle: 'Set the timezone or adjust the clock manually for air-gapped systems.',
         footer: ActionList(
             ActionRow('Apply to device', 'Apply the timezone and clock synchronization settings now.', Button({ variant: 'outline', onClick: apply }, 'Apply')),
             ActionRow('Save settings', 'Store the time and synchronization settings for the next apply.', Button({ onClick: save }, 'Save'))),
@@ -88,8 +87,7 @@ export async function render(api, store) {
 
     return el('div', { class: 'time-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Clock'),
-            el('p', {}, 'Configure the timezone and manual clock value. NTP, PTP, and GPS/GNSS have dedicated pages.')),
+            el('h1', {}, 'Clock')),
         rtcBanner,
         timeCard);
 }

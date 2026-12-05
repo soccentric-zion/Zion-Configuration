@@ -15,9 +15,8 @@ export async function render(api, store) {
     const authKeys = Field({ label: 'Authorized keys (one per line)', type: 'textarea', value: systemCfg.ssh && systemCfg.ssh.authorized_keys });
 
     async function apply() {
-        // Spec §4.8: disabling sshd (or restarting it via apply) can sever the
-        // very session the operator is using. Confirm before applying when the
-        // daemon is being disabled — that change is not reversible from SSH.
+        // Disabling sshd can sever the session the operator is using, and it
+        // cannot be undone over SSH: confirm first.
         if (!sshd.get()) {
             const ok = await confirmDialog({
                 title: 'Disable SSH daemon?',
@@ -31,11 +30,28 @@ export async function render(api, store) {
         store.toast('System settings applied', 'success');
     }
 
+    // The Linux root password belongs with shell access, not with the app's
+    // own user accounts. It takes effect at once, so it sits outside the
+    // page's save flow and asks for confirmation.
+    const rootPassword = Field({ label: 'New root password', type: 'password', help: 'At least 8 characters. Used for console and SSH password logins as root.' });
+    const rootCard = el('div', { 'data-no-dirty': '' }, Card({
+        title: 'Linux root password',
+        footer: ActionList(ActionRow('Set root password', 'Replace the root password now. Existing sessions stay open.', Button({
+            variant: 'destructive-outline',
+            onClick: async () => {
+                if (rootPassword.get().length < 8) { store.toast('Password must be at least 8 characters', 'error'); return; }
+                if (!await confirmDialog({ title: 'Replace the root password?', description: 'The old password stops working immediately for console and SSH logins.', confirmLabel: 'Replace password', variant: 'destructive' })) return;
+                await api.post('/api/v1/system/root-password', { password: rootPassword.get() });
+                store.toast('Root password replaced', 'success');
+                rootPassword.set('');
+            },
+        }, 'Set root password'))),
+    }, rootPassword.wrap));
+
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'SSH & Console'), el('p', {}, 'Control remote shell access and the serial console login.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'SSH & console')),
         Card({
-            title: 'SSH and console',
-            subtitle: 'Settings are stored with the system configuration.',
+            title: 'Remote shell and serial console',
             footer: ActionList(
                 ActionRow('Apply to device', 'Apply the general system configuration to the running device.', Button({ variant: 'outline', onClick: apply }, 'Apply')),
                 ActionRow('Save settings', 'Store SSH and console settings for the next apply.', Button({
@@ -44,5 +60,6 @@ export async function render(api, store) {
                         store.toast('SSH settings saved', 'success');
                     }
                 }, 'Save'))),
-        }, el('div', { class: 'form-grid' }, el('div', { class: 'toggle-stack' }, sshd.wrap, getty.wrap), authKeys.wrap)));
+        }, el('div', { class: 'toggle-stack' }, sshd.wrap, getty.wrap), authKeys.wrap),
+        rootCard);
 }

@@ -46,9 +46,10 @@ export function createAuthController({ authScreen, appShell, topbar, onRender })
         authScreen.hidden = true;
         appShell.hidden = false;
         try {
-            const manifest = await api.get('/api/v1/manifest');
-            if (manifest && manifest.platform) topbar.setBadge(manifest.platform);
-        } catch (_) { /* badge is cosmetic */ }
+            Store.setManifest(await api.get('/api/v1/manifest'));
+        } catch (_) {
+            Store.setManifest(null); // unknown board: show every page
+        }
         onRender();
     }
 

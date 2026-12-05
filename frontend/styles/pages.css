@@ -8,8 +8,7 @@
   justify-content: center;
   padding: var(--space-4);
   background:
-    radial-gradient(circle at 20% 20%, #eef2ff 0%, transparent 45%),
-    radial-gradient(circle at 80% 80%, #f5f3ff 0%, transparent 45%), var(--muted);
+    linear-gradient(160deg, color-mix(in srgb, var(--brand) 14%, transparent) 0%, transparent 55%), var(--background);
 }
 
 .auth-card {
@@ -162,8 +161,8 @@
 .log-viewer {
   max-height: 55vh;
   overflow: auto;
-  background: var(--zinc-900);
-  color: var(--zinc-100);
+  background: var(--log-bg);
+  color: var(--log-fg);
   padding: var(--space-3);
   border-radius: var(--radius-md);
   font-family: var(--font-mono);
@@ -173,7 +172,7 @@
 
 .log-viewer:empty::before {
   content: 'No log lines loaded yet.';
-  color: var(--zinc-500);
+  color: var(--log-muted);
 }
 
 .source-description {
@@ -190,21 +189,50 @@
   gap: var(--space-2);
 }
 
-/* Action lists explain consequential controls and adapt to available width. */
+/* Action lists: a right-aligned toolbar of buttons. A destructive action
+   keeps its consequence visible beside the button. */
 .action-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-3);
-}
-
-.power-page .action-list {
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .card-footer>.action-list {
   width: 100%;
 }
 
+.card-body>.action-list {
+  margin-top: var(--space-4);
+}
+
+.power-page .action-list {
+  justify-content: flex-start;
+}
+
+.action-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.action-item.is-destructive {
+  flex: 1 1 100%;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--destructive-border);
+  border-radius: var(--radius-md);
+  background: var(--destructive-bg);
+}
+
+.action-note {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  max-width: 60ch;
+}
+
+/* Kept for result rows (e.g. the connectivity test) that use this layout. */
 .action-row {
   display: flex;
   align-items: flex-start;
@@ -212,22 +240,8 @@
   gap: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   background: var(--background);
-}
-
-.action-row>.btn {
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
-.action-row-copy {
-  min-width: 0;
-}
-
-.action-row-copy h3 {
-  margin-bottom: 4px;
-  color: var(--foreground);
 }
 
 .action-row-copy p {
@@ -240,19 +254,12 @@
     grid-template-columns: 1fr;
   }
 
-  .action-row {
-    align-items: flex-start;
+  .action-item.is-destructive {
     flex-direction: column;
-    gap: var(--space-3);
+    align-items: stretch;
   }
 
-  .action-row>.btn {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .card-body>.btn {
-    width: 100%;
-    margin-left: 0;
+  .action-list .btn {
+    flex: 1 1 auto;
   }
 }

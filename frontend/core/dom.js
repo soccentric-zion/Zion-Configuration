@@ -31,9 +31,10 @@ export function el(tag, attrs, ...children) {
   return e;
 }
 
-/** Replace `container`'s children with `node` (or a plain string). */
-export function mount(container, node) {
-  container.replaceChildren(typeof node === 'string' ? document.createTextNode(node) : node);
+/** mount(container, ...nodes): replace the container's children; null/false nodes are skipped. */
+export function mount(container, ...nodes) {
+  container.replaceChildren(...nodes.filter(n => n != null && n !== false)
+    .map(n => (typeof n === 'string' ? document.createTextNode(n) : n)));
 }
 
 export function clear(container) {

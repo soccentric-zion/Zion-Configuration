@@ -12,6 +12,11 @@ const cleanups = [];
 export const Store = {
   role: null,
   username: null,
+  manifest: null,
+  // Peripheral kinds the board declares, or null when the manifest is unknown
+  // (then no page is hidden for missing hardware).
+  kinds: null,
+  _contextListeners: [],
   pendingConfirm: null,
   _onSessionChange: null,
 
@@ -27,7 +32,18 @@ export const Store = {
     this.username = username;
     this.role = role;
     if (this._onSessionChange) this._onSessionChange(username, role);
+    this._emitContext();
   },
+  setManifest(manifest) {
+    this.manifest = manifest;
+    const peripherals = manifest && Array.isArray(manifest.peripherals) ? manifest.peripherals : null;
+    this.kinds = peripherals ? new Set(peripherals.map(p => p.kind)) : null;
+    this._emitContext();
+  },
+  /** Role + declared hardware: what decides which pages are shown. */
+  context() { return { role: this.role, kinds: this.kinds }; },
+  onContextChange(fn) { this._contextListeners.push(fn); },
+  _emitContext() { for (const fn of this._contextListeners) fn(this.context()); },
 
   showConfirm(secs) {
     this.pendingConfirm = secs;

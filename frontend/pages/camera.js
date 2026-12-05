@@ -31,11 +31,11 @@ export async function render(api, store) {
         el('div', { class: 'row' }, el('span', {}, 'Capabilities'), el('span', { class: 'muted' }, Object.keys(camera.caps || {}).length ? Object.entries(camera.caps).map(([key, value]) => `${key}: ${value}`).join(', ') : 'Board-defined defaults'))));
 
     const panelCameras = panel.cameras || [];
-    const capabilityCard = panelCameras.length ? Card({ title: 'Platform camera inventory', subtitle: 'Additional board-level camera information reported by the platform panel.' },
+    const capabilityCard = panelCameras.length ? Card({ title: 'Platform camera inventory' },
         ...panelCameras.map(camera => el('div', { class: 'row' }, el('strong', {}, camera.human_name || camera.id), el('span', { class: 'muted' }, camera.device)))) : null;
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Camera'), el('p', {}, 'Inspect camera devices defined by the board manifest.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'Camera')),
         Card({ title: 'Camera subsystem', subtitle: 'Enable cameras before configuring individual devices.' }, subsystemEnabled.wrap),
         cameras.length ? el('div', { class: 'card-grid' }, ...cameraCards) : EmptyState({ title: 'No cameras on this board' }),
         capabilityCard,
