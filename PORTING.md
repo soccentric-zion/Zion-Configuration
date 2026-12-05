@@ -91,6 +91,8 @@ of `meta-webconfig`, arm64/armv7 images, and the web frontend in a browser.
 - Schema files load in sorted order.
 - Static files are served without Last-Modified, range or directory redirects.
 - Password hashing runs one at a time to bound memory.
+- The target serves the UI on plain HTTP port 80 (`webconfigd.env`), so logins
+  are not encrypted there. The session cookie is `Secure` only on TLS.
 
 ## Problems carried over from the Rust version (not fixed)
 

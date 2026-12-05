@@ -55,8 +55,8 @@ WEBCONFIG_BOARD_FILE:k26-smk-kr-sdt = "zion.json"
 
 - Runs as a non-root system user (`webconfig`).
 - systemd unit: `ProtectSystem=strict`, `NoNewPrivileges`, `PrivateDevices`,
-  `ProtectKernel*`, `MemoryDenyWriteExecute`, `CapabilityBoundingSet=` (none —
-  privileged ops go through D-Bus + polkit), `MemoryMax=32M`.
+  `ProtectKernel*`, `MemoryDenyWriteExecute`, only `CAP_NET_BIND_SERVICE` (for
+  port 80; privileged ops go through D-Bus + polkit), `MemoryMax=32M`.
 - polkit rule grants only the curated service allowlist + reboot/poweroff.
 - TLS by default (self-signed on first boot); plain HTTP is an opt-in.
 

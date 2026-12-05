@@ -20,6 +20,7 @@ struct Request {
     std::map<std::string, std::string> headers;  // lower-case names
     std::map<std::string, std::string> cookies;
     std::string_view body;  // owned by the transport
+    bool secure = true;     // arrived over TLS
     std::string_view header(const std::string& name) const {
         const auto it = headers.find(name);
         return it == headers.end() ? std::string_view() : std::string_view(it->second);

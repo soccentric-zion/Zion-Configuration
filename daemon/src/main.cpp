@@ -51,6 +51,7 @@ int main() {
         options.key = root.webconfig_dir() / "key.pem";
         options.tls_port = env_port("WEBCONFIG_PORT", 8443);
         options.plain_port = env_port("WEBCONFIG_PLAIN_PORT", 8080);
+        options.serve_plain = env_or("WEBCONFIG_PLAIN_HTTP", "") == "1";
         wcd::ensure_self_signed(options.cert, options.key,
                                 env_or("WEBCONFIG_HOSTNAME", "webconfig"));
         wcd::serve(app, options);

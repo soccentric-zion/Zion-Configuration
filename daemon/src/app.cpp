@@ -229,15 +229,16 @@ void check_csrf(const Request& req, const std::string& session_id) {
         throw ApiError::bad_request("missing or invalid CSRF token");
 }
 
-std::string cookie_header(const std::string& id) {
-    return "id=" + id + "; HttpOnly; SameSite=Lax; Secure; Path=/";
+// A Secure cookie is never sent back over plain HTTP, so only mark it on TLS.
+std::string cookie_header(const std::string& id, bool secure) {
+    return "id=" + id + "; HttpOnly; SameSite=Lax;" + (secure ? " Secure;" : "") + " Path=/";
 }
 
 Response signed_in(AppState& app, const Request& req, const std::string& username,
                    const std::string& role) {
     app.sessions.erase(session_cookie(req));  // never reuse a pre-login id
     Response res = json_response({{"username", username}, {"role", role}});
-    res.headers["set-cookie"] = cookie_header(app.sessions.create(username, role));
+    res.headers["set-cookie"] = cookie_header(app.sessions.create(username, role), req.secure);
     return res;
 }
 
@@ -267,7 +268,7 @@ Response login(Ctx& c) {
 Response logout(Ctx& c) {
     c.app.sessions.erase(session_cookie(c.req));
     Response res = json_response({{"ok", true}});
-    res.headers["set-cookie"] = cookie_header("") + "; Max-Age=0";
+    res.headers["set-cookie"] = cookie_header("", c.req.secure) + "; Max-Age=0";
     return res;
 }
 

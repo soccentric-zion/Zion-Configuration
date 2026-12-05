@@ -1,6 +1,6 @@
 # webconfigd.service — hardened, non-root (spec §4.8).
 #
-# Listens on :8443 (TLS). The UI port is always reachable regardless of the
+# Listens on :80 (plain HTTP) and :8443 (TLS). The UI port is always reachable regardless of the
 # service-based firewall (the firewall applier never blocks it).
 
 [Unit]
@@ -22,10 +22,10 @@ ProtectHome=true
 ReadWritePaths=/var/lib/webconfig
 # No new privileges; no executing setuid binaries.
 NoNewPrivileges=true
-# Drop all capabilities except the ones genuinely needed (none for v1: the
-# daemon uses D-Bus/polkit for privileged actions, not raw capabilities).
-CapabilityBoundingSet=
-AmbientCapabilities=
+# Drop all capabilities except the ones genuinely needed (only binding
+# port 80; privileged actions go through D-Bus/polkit).
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 # Filesystem namespacing: deny device access and kernel modules.
 PrivateDevices=true
 ProtectKernelTunables=true

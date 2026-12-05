@@ -27,6 +27,7 @@ Request convert(const HttpRequestPtr& in) {
     for (const auto& [k, v] : in->headers()) out.headers[k] = v;
     for (const auto& [k, v] : in->getCookies()) out.cookies[k] = v;
     out.body = in->body();
+    out.secure = in->isOnSecureConnection();
     return out;
 }
 
@@ -107,30 +108,32 @@ void serve(App& app, const ServerOptions& options) {
 
     const std::uint16_t tls_port = options.tls_port;
     // Redirect plain HTTP, and refuse unwanted bodies, before they are read.
-    server.registerPreRoutingAdvice([&app, tls_port](const HttpRequestPtr& req, Callback&& done,
-                                                     drogon::AdviceChainCallback&& next) {
-        if (!req->isOnSecureConnection() && !plain_allowed(app)) {
-            std::string target = req->getOriginalPath();
-            if (!req->query().empty()) target += "?" + req->query();
-            std::string host = req->getHeader("host");
-            if (host.empty()) host = "localhost";
-            auto res = drogon::HttpResponse::newHttpResponse();
-            res->setStatusCode(drogon::k308PermanentRedirect);
-            res->addHeader("location", https_redirect_location(host, target, tls_port));
-            done(res);
-            return;
-        }
-        std::size_t length = 0;
-        const std::string& header = req->getHeader("content-length");
-        if (!header.empty()) length = std::strtoull(header.c_str(), nullptr, 10);
-        Request head = convert(req);
-        head.body = {};
-        if (const auto refused = app.check_headers(head, length)) {
-            done(convert(app, *refused));
-            return;
-        }
-        next();
-    });
+    const bool serve_plain = options.serve_plain;
+    server.registerPreRoutingAdvice(
+        [&app, tls_port, serve_plain](const HttpRequestPtr& req, Callback&& done,
+                                      drogon::AdviceChainCallback&& next) {
+            if (!req->isOnSecureConnection() && !serve_plain && !plain_allowed(app)) {
+                std::string target = req->getOriginalPath();
+                if (!req->query().empty()) target += "?" + req->query();
+                std::string host = req->getHeader("host");
+                if (host.empty()) host = "localhost";
+                auto res = drogon::HttpResponse::newHttpResponse();
+                res->setStatusCode(drogon::k308PermanentRedirect);
+                res->addHeader("location", https_redirect_location(host, target, tls_port));
+                done(res);
+                return;
+            }
+            std::size_t length = 0;
+            const std::string& header = req->getHeader("content-length");
+            if (!header.empty()) length = std::strtoull(header.c_str(), nullptr, 10);
+            Request head = convert(req);
+            head.body = {};
+            if (const auto refused = app.check_headers(head, length)) {
+                done(convert(app, *refused));
+                return;
+            }
+            next();
+        });
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
         auto& queue = req->path() == "/api/v1/auth/login" ? login_queue : api_queue;
@@ -147,9 +150,11 @@ void serve(App& app, const ServerOptions& options) {
         if (plain_port_free(options.plain_port)) {
             server.addListener("0.0.0.0", options.plain_port);
             spdlog::info(
-                "webconfigd plain HTTP on port {} (redirects to https unless "
-                "security.allow_plain_http)",
-                options.plain_port);
+                "webconfigd plain HTTP on port {} ({})", options.plain_port,
+                serve_plain ? "serving" : "redirects to https unless security.allow_plain_http");
+        } else if (serve_plain) {
+            throw std::runtime_error("cannot bind plain HTTP port " +
+                                     std::to_string(options.plain_port));
         } else {
             spdlog::warn("plain http listener disabled (could not bind port {})",
                          options.plain_port);
