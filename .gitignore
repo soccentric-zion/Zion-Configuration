@@ -24,4 +24,4 @@
 *.pem
 *.key
 /data/
-vendor/
+vendor/build*/
