@@ -1,30 +1,15 @@
 # Basecamp pipeline. Stages run in order; the first failure stops the run.
-# Assumes a clean Debian/Ubuntu runner with root or passwordless sudo.
+# Runs on a stock Ubuntu with make and Docker installed and the user in the
+# docker group. No sudo is used anywhere.
 version: 1
 
 stages:
-  # Install the only host tools needed: make, git and Docker.
   - name: setup
-    run: |
-      SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO=sudo
-      $SUDO apt-get update
-      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y make git curl ca-certificates build-essential pkg-config
-      command -v docker >/dev/null 2>&1 || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
-      docker buildx version >/dev/null 2>&1 || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y docker-buildx
-      $SUDO docker info >/dev/null 2>&1 || $SUDO systemctl start docker
-  # Pinned Rust toolchain for the native test and lint targets.
-  - name: toolchain
-    run: make toolchain
+    run: make setup
   - name: build
-    run: |
-      export PATH="$HOME/.cargo/bin:$PATH"
-      make build
+    run: make build
   - name: test
-    run: |
-      export PATH="$HOME/.cargo/bin:$PATH"
-      make test
+    run: make test
   - name: lint
-    run: |
-      export PATH="$HOME/.cargo/bin:$PATH"
-      make lint
+    run: make lint
     allow_failure: true
