@@ -25,3 +25,5 @@
 *.key
 /data/
 vendor/build*/
+build/
+build-*/
