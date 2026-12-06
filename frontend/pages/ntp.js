@@ -32,8 +32,7 @@ export async function render(api, store) {
 
     return el('div', { class: 'time-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'NTP'),
-            el('p', {}, 'Synchronize the device clock with network time servers.')),
+            el('h1', {}, 'NTP')),
         Card({
             title: 'Network Time Protocol',
             subtitle: 'Use NTP when a reachable network time source is available.',

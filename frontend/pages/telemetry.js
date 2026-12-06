@@ -40,11 +40,9 @@ export async function render(api, store) {
 
     return el('div', {},
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Telemetry'),
-            el('p', {}, 'Control publication of device metrics and diagnostics to the configured cloud service.')),
+            el('h1', {}, 'Telemetry')),
         Card({
             title: 'Telemetry publishing',
-            subtitle: 'Telemetry is independent from local monitoring, which remains available on demand.',
             footer: ActionList(ActionRow(
                 'Save telemetry settings',
                 'Store the telemetry publishing policy.',

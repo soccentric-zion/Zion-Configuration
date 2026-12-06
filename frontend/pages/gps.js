@@ -43,8 +43,7 @@ export async function render(api, store) {
 
     return el('div', { class: 'time-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'GPS / GNSS'),
-            el('p', {}, 'Use a satellite receiver as the device time source.')),
+            el('h1', {}, 'GPS / GNSS')),
         Card({
             title: 'GPS/GNSS synchronization',
             subtitle: 'Enable PPS when the receiver and kernel expose a precision pulse.',

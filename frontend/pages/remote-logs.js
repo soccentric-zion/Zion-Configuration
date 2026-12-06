@@ -41,11 +41,10 @@ export async function render(api, store) {
 
     return el('div', {},
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Remote Logs'),
-            el('p', {}, 'Forward device journal entries to an external syslog server.')),
+            el('h1', {}, 'Remote Logs')),
         Card({
             title: 'Remote syslog forwarding',
-            subtitle: 'The daemon forwards journal messages through a managed systemd service. Use UDP for simple delivery or TCP for a connection-oriented stream.',
+            subtitle: 'UDP is fire-and-forget; TCP keeps a connection and survives short outages.',
             footer: ActionList(
                 ActionRow('Save and apply', 'Validate and apply the remote forwarding settings.', Button({ onClick: save }, 'Save & apply')),
             ),

@@ -1,18 +1,21 @@
-// Vanilla canvas sparkline — a progressive rolling line chart with no external
-// dependency (spec §2: vanilla JS, < 500 KB, no node/build). Feed it new values
+// Vanilla canvas sparkline: a rolling line chart with no external
+// dependency. Feed it new values
 // via `.push(value)`; it keeps the last `maxPoints` and redraws on every push
 // and on container resize. Replaces the earlier Chart.js wrapper, which
 // referenced a `/vendor/chart.umd.js` file that was never committed (so
 // `window.Chart` was undefined and the monitoring page threw on load).
 
+// Resolve any CSS color (including var() and light-dark()) to rgb() by
+// letting the browser compute it on a probe element.
 function resolveColor(color) {
-  if (typeof color !== 'string') return '#0ea5e9';
-  if (color.startsWith('var(')) {
-    const name = color.slice(4, -1).trim();
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || '#0ea5e9';
-  }
-  return color;
+  if (typeof color !== 'string') return 'rgb(13,110,104)';
+  const probe = document.createElement('span');
+  probe.style.color = color;
+  probe.style.display = 'none';
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved || 'rgb(13,110,104)';
 }
 
 export function Sparkline({ height = 48, maxPoints = 60, color = 'var(--primary)', fill = false, label = 'Telemetry history' } = {}) {
@@ -130,11 +133,13 @@ export function Sparkline({ height = 48, maxPoints = 60, color = 'var(--primary)
 // Add an alpha channel to a #rrggbb color (used for the fill). Falls back to a
 // translucent neutral for non-hex colors so fill never throws.
 function hexAlpha(hex, alpha) {
+  const rgb = typeof hex === 'string' && hex.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (rgb) return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alpha})`;
   if (typeof hex === 'string' && hex.startsWith('#') && hex.length === 7) {
     const r = parseInt(hex.slice(1, 3), 16);
     const g = parseInt(hex.slice(3, 5), 16);
     const b = parseInt(hex.slice(5, 7), 16);
     return `rgba(${r},${g},${b},${alpha})`;
   }
-  return `rgba(14,165,233,${alpha})`;
+  return `rgba(13,110,104,${alpha})`;
 }

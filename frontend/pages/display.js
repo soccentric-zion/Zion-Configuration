@@ -23,7 +23,6 @@ export async function render(api) {
     }));
     const interfaceCard = Card({
         title: 'Display interfaces',
-        subtitle: 'Port availability is declared by the selected board manifest.',
     }, ...DISPLAY_INTERFACES.map(([id, label, description]) => el('div', { class: 'row' },
         el('div', {}, el('strong', {}, label), el('div', { class: 'field-help' }, description)),
         Badge(supportedPorts.has(id) ? 'available' : 'not declared', supportedPorts.has(id) ? 'success' : 'neutral'))));
@@ -34,11 +33,11 @@ export async function render(api) {
         el('strong', {}, display.human_name || display.id || 'Display'),
         el('span', { class: 'muted' }, display.device || JSON.stringify(display))));
     const panelCard = panelDisplays.length
-        ? Card({ title: 'Platform displays', subtitle: 'Additional display information reported by the platform panel.' }, ...panelRows)
+        ? Card({ title: 'Platform displays' }, ...panelRows)
         : null;
 
     return el('div', {},
-        el('div', { class: 'page-header' }, el('h1', {}, 'Display'), el('p', {}, 'Inspect display hardware and platform-provided display capabilities.')),
+        el('div', { class: 'page-header' }, el('h1', {}, 'Display')),
         interfaceCard,
         cards.length ? el('div', { class: 'card-grid' }, ...cards) : EmptyState({ title: 'No display hardware reported by this board' }),
         panelCard);

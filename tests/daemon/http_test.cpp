@@ -75,6 +75,15 @@ std::pair<std::string, std::string> identity(const std::string& cn) {
 
 }  // namespace
 
+TEST(Static, FilesAreRevalidatedSoUpdatesNeverMixWithCachedModules) {
+    Harness h;
+    const auto r = h.send("GET", "/");
+    ASSERT_EQ(r.status, 200);
+    EXPECT_EQ(r.body, "<html>index</html>");
+    ASSERT_TRUE(r.headers.count("cache-control"));
+    EXPECT_EQ(r.headers.at("cache-control"), "no-cache");
+}
+
 TEST(Auth, FirstBootGateBlocksUntilAdminExists) {
     Harness h;
     auto r = h.send("GET", "/api/v1/auth/whoami");

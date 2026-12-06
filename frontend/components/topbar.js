@@ -1,12 +1,13 @@
 import { el } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { Button } from './button.js';
+import { LogoMark, PRODUCT_NAME } from './logo.js';
 
-/** Topbar({ onToggleSidebar, onOpenPalette, onLogout }) -> { element, setTitle, setBadge, setSession } */
-export function Topbar({ onToggleSidebar, onOpenPalette, onLogout }) {
+/** Topbar({ onToggleSidebar, onOpenPalette, onLogout, statusStrip }) -> { element, setTitle, setSession } */
+export function Topbar({ onToggleSidebar, onOpenPalette, onLogout, statusStrip }) {
+  const sectionCrumb = el('span', { class: 'page-crumb', hidden: true });
   const title = el('span', { class: 'page-title' }, '');
-  const badge = el('span', { class: 'badge badge-info', hidden: true });
-  const session = el('span', { class: 'muted text-sm' });
+  const session = el('span', { class: 'topbar-session' });
   const desktopToggle = Button({
     variant: 'ghost', size: 'sm', icon: 'menu', title: 'Collapse navigation',
     onClick: onToggleSidebar,
@@ -18,35 +19,41 @@ export function Topbar({ onToggleSidebar, onOpenPalette, onLogout }) {
   });
   mobileToggle.classList.add('sidebar-mobile-toggle');
 
-  const brand = el('div', { class: 'topbar-brand' },
-    el('span', { class: 'logo-mark' }, 'W'),
-    el('span', { class: 'brand-text' }, 'WebConfig'));
+  const brand = el('a', { class: 'topbar-brand', href: '#/overview', 'aria-label': `${PRODUCT_NAME} overview` },
+    LogoMark(),
+    el('span', { class: 'brand-text' }, PRODUCT_NAME));
 
   const searchTrigger = el('button', {
     type: 'button', class: 'btn btn-outline search-trigger', onclick: onOpenPalette,
-    'aria-label': 'Search pages and actions',
-  }, el('span', { class: 'search-trigger-copy' }, icon('search', { size: 15 }), el('span', { class: 'search-trigger-label' }, 'Search pages and actions')),
+    'aria-label': 'Search pages and actions', title: 'Search pages and actions (Ctrl K)',
+  }, icon('search', { size: 15 }), el('span', { class: 'search-trigger-label' }, 'Search'),
     el('kbd', { class: 'cmdk-hint-kbd' }, 'Ctrl K'));
   const logoutButton = Button({
     variant: 'ghost', size: 'sm', icon: 'logout', title: 'Log out', onClick: onLogout,
   });
   logoutButton.classList.add('topbar-logout');
 
-  const element = el('div', { class: 'topbar' },
+  const element = el('header', { class: 'topbar' },
     brand,
     desktopToggle,
     mobileToggle,
-    el('div', { class: 'topbar-heading' }, title),
-    badge,
+    el('div', { class: 'topbar-heading' }, sectionCrumb, title),
     el('div', { class: 'spacer' }),
+    statusStrip ? statusStrip.element : null,
     searchTrigger,
     session,
     logoutButton);
 
   return {
     element,
-    setTitle: (t) => { title.textContent = t; },
-    setBadge: (t) => { if (t) { badge.textContent = t.toUpperCase(); badge.hidden = false; } else badge.hidden = true; },
-    setSession: (username, role) => { session.textContent = username ? `${username} · ${role || ''}` : ''; },
+    setTitle: (page, section) => {
+      title.textContent = page;
+      sectionCrumb.textContent = section || '';
+      sectionCrumb.hidden = !section;
+    },
+    setSession: (username, role) => {
+      session.textContent = username || '';
+      session.title = username ? `Signed in as ${username} (${role || 'no role'})` : '';
+    },
   };
 }

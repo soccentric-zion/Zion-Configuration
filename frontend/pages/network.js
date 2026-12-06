@@ -1,6 +1,6 @@
-// Networking page (spec §4.2 flagship): interface editor + commit/confirm
-// rollback. Applying is provisional — the caller must confirm within the
-// window or the engine bridge auto-rolls-back (see core/store.js).
+// Networking: interface editor with provisional apply. An applied change
+// must be kept within the confirm window or the engine rolls it back (see
+// core/store.js).
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
@@ -9,6 +9,7 @@ import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
 import { EmptyState } from '../components/empty-state.js';
+import { markDirty } from '../core/dirty-guard.js';
 
 function isWirelessInterface(name) {
   return /^(wl|wlan|wwan|rmnet|ccmni)/i.test(name);
@@ -30,7 +31,7 @@ export async function renderNetworkPage(api, store, mode = 'all') {
     host.replaceChildren(...interfaceList.map((iface) => {
       const en = Toggle({ label: 'Enabled', checked: iface.enabled });
       const dhcp = Toggle({ label: 'DHCP', checked: iface.dhcp });
-      const mac = Field({ label: 'MAC address override', value: iface.mac_address, placeholder: 'AA:BB:CC:DD:EE:FF', help: 'Optional hardware address assigned when this interface is brought up.' });
+      const mac = Field({ label: 'MAC address override', value: iface.mac_address, placeholder: 'Leave empty for the hardware address' });
       const addr = Field({ label: 'Static address', value: iface.address, placeholder: '192.168.1.50' });
       const prefix = Field({ label: 'Prefix', type: 'number', value: iface.prefix });
       const gw = Field({ label: 'Gateway', value: iface.gateway });
@@ -47,8 +48,21 @@ export async function renderNetworkPage(api, store, mode = 'all') {
       for (const f of [en.input, dhcp.input, mac.input, addr.input, prefix.input, gw.input]) {
         f.addEventListener('change', sync);
       }
-      return Card({ title: iface.name, subtitle: 'Interface address, DHCP, gateway, and exposed services.', class: 'iface-card' },
-        el('div', { class: 'toggle-stack' }, en.wrap, dhcp.wrap), mac.wrap, addr.wrap, prefix.wrap, gw.wrap);
+      // Static addressing only applies with DHCP off; nothing applies while the
+      // interface is disabled.
+      const syncDisabled = () => {
+        for (const f of [addr, prefix, gw]) f.input.disabled = !en.get() || dhcp.get();
+        dhcp.input.disabled = !en.get();
+        mac.input.disabled = !en.get();
+      };
+      en.input.addEventListener('change', syncDisabled);
+      dhcp.input.addEventListener('change', syncDisabled);
+      syncDisabled();
+      const liveIface = (live || []).find(l => l.name === iface.name);
+      const state = liveIface ? liveIface.operstate || 'unknown' : 'not present';
+      return Card({ title: iface.name, subtitle: liveIface && liveIface.addresses && liveIface.addresses.length ? `${state} · ${liveIface.addresses.join(', ')}` : state, class: 'iface-card' },
+        el('div', { class: 'row' }, en.wrap, dhcp.wrap),
+        el('div', { class: 'form-grid' }, addr.wrap, prefix.wrap, gw.wrap, mac.wrap));
     }));
   }
   renderIfaces(wiredHost, ifaces.filter(iface => !isWirelessInterface(iface.name)));
@@ -79,7 +93,7 @@ export async function renderNetworkPage(api, store, mode = 'all') {
       el('div', { class: 'action-row-copy' },
         el('h3', {}, network.ssid),
         el('p', {}, `${network.hidden ? 'Hidden' : 'Visible'} network · priority ${network.priority || 0}`)),
-      Button({ variant: 'destructive-outline', size: 'sm', onClick: () => { wifiNetworks.splice(index, 1); renderSavedNetworks(); } }, 'Remove'))));
+      Button({ variant: 'destructive-outline', size: 'sm', onClick: () => { wifiNetworks.splice(index, 1); renderSavedNetworks(); markDirty(); } }, 'Remove'))));
   }
 
   function renderScanResults(results) {
@@ -103,7 +117,7 @@ export async function renderNetworkPage(api, store, mode = 'all') {
           const ssid = wifiSsid.get().trim();
           if (!ssid) { store.toast('Enter a network name', 'error'); return; }
           wifiNetworks.push({ ssid, psk: wifiPsk.get() || null, priority: Number(wifiPriority.get()) || 0, hidden: wifiHidden.get() });
-          wifiSsid.set(''); wifiPsk.set(''); wifiPriority.set('0'); wifiHidden.set(false); renderSavedNetworks();
+          wifiSsid.set(''); wifiPsk.set(''); wifiPriority.set('0'); wifiHidden.set(false); renderSavedNetworks(); markDirty();
         },
       }, 'Add network')),
       ActionRow('Scan for networks', 'Look for nearby Wi-Fi networks and use one to fill the SSID.', Button({
@@ -120,7 +134,7 @@ export async function renderNetworkPage(api, store, mode = 'all') {
 
   const fiveGCard = Card({
     title: '5G mobile broadband',
-    subtitle: 'Not implemented in this release — settings are saved but have no effect until a ModemManager-backed applier ships (deferred to v2 per spec §4.2).',
+    subtitle: 'Saved for a later release: no modem applier exists yet, so these settings have no effect. Not reachable from the menu.',
   },
     fiveGEnabled.wrap,
     el('div', { class: 'form-grid' }, fiveGModem.wrap, fiveGApn.wrap, fiveGPin.wrap, fiveGUsername.wrap, fiveGPassword.wrap),
@@ -196,26 +210,25 @@ export async function renderNetworkPage(api, store, mode = 'all') {
   const title = mode === 'wired' ? 'Wired networking' : mode === 'wireless' ? 'Wireless networking' : mode === '5g' ? '5G networking' : 'Networking';
   const content = [
     showWired ? el('section', { class: 'network-wired-section' },
-      el('h2', {}, 'Wired'),
-      el('p', { class: 'muted' }, `${ifaces.filter(iface => !isWirelessInterface(iface.name)).length} interfaces detected.`),
-      wiredHost) : null,
+      ifaces.some(iface => !isWirelessInterface(iface.name))
+        ? wiredHost
+        : EmptyState({ title: 'No wired interfaces', description: 'The device reported no Ethernet interfaces.' })) : null,
     showWireless ? el('section', { class: 'network-wireless-section' },
       el('h2', {}, 'Wireless'),
       el('p', { class: 'muted' }, 'Wi-Fi connections and wireless interfaces.'),
       wirelessIfaceHost, wirelessCard) : null,
     showFiveG ? fiveGCard : null,
     showWireless ? Card({ title: 'DNS + AP mode', subtitle: 'Set name servers and the fallback access-point provisioning behavior.' }, dns.wrap, confirmWindow.wrap, el('div', { class: 'toggle-stack' }, apEn.wrap), apTrigger.wrap, apSsid.wrap, apPass.wrap) : null,
-    Card({ title: 'Network actions', subtitle: 'Applying network settings is provisional until the new connection is confirmed.' },
+    Card({ title: 'Connectivity', subtitle: 'Applying is on trial: keep the change within the confirm window or it rolls back by itself.' },
       ActionList(
         ActionRow('Save and apply', 'Write the edited settings and apply them. The connection may move to a new address.', Button({ onClick: apply }, 'Apply settings')),
-        ActionRow('Roll back now', 'Restore the previous network configuration immediately.', Button({ variant: 'outline', onClick: rollback }, 'Roll back')),
-        ActionRow('Test connectivity', 'Ping the configured gateway, a public IP, and resolve a name via the configured DNS.', Button({ variant: 'outline', onClick: runConnectivity }, 'Run test'))),
+        ActionRow('Test connectivity', 'Reach the gateway, a public IP, and resolve a name through the configured DNS.', Button({ variant: 'outline', onClick: runConnectivity }, 'Test connectivity')),
+        ActionRow('Roll back now', 'Restore the previous network configuration immediately.', Button({ variant: 'outline', onClick: rollback }, 'Roll back to previous'))),
       connResult),
   ];
 
   return el('div', {},
-    el('div', { class: 'page-header' }, el('h1', {}, title),
-      el('p', {}, 'Applying is provisional — reconnect on the new address and confirm within the window, or the change rolls back automatically.')),
+    el('div', { class: 'page-header' }, el('h1', {}, title)),
     ...content.filter(Boolean));
 }
 

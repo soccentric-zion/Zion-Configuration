@@ -11,8 +11,8 @@ export async function render(api, store) {
 
   const hostname = Field({ label: 'Hostname', value: cfg.hostname, placeholder: 'e.g. zion-01' });
   const assetTag = Field({ label: 'Asset tag', value: cfg.asset_tag });
-  const hardwareRevision = Field({ label: 'Hardware revision', value: cfg.hardware_revision, help: 'The physical board revision assigned to this device.' });
-  const serialNumber = Field({ label: 'Serial number', value: cfg.serial_number, help: 'The device serial number used for inventory and service records.' });
+  const hardwareRevision = Field({ label: 'Hardware revision', value: cfg.hardware_revision, help: null });
+  const serialNumber = Field({ label: 'Serial number', value: cfg.serial_number, help: null });
   const identity = el('div', { class: 'form-grid' }, hostname.wrap, assetTag.wrap, hardwareRevision.wrap, serialNumber.wrap);
 
   async function save() {
@@ -42,6 +42,6 @@ export async function render(api, store) {
   }, identity);
 
   return el('div', {},
-    el('div', { class: 'page-header' }, el('h1', {}, 'System settings'), el('p', {}, 'Manage device identity and hostname settings.')),
+    el('div', { class: 'page-header' }, el('h1', {}, 'System settings')),
     identityCard);
 }

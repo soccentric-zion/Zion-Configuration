@@ -35,7 +35,7 @@ export async function render(api, store) {
     ])).element;
     const scanCard = (title, subtitle, table, result) => Card({ title, subtitle: result.error || subtitle }, result.available && result.devices.length ? table : el('p', { class: 'muted' }, result.error || `No ${title.toLowerCase()} detected.`));
 
-    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'Serial Peripherals'), el('p', {}, 'Configure serial ports and inspect live I2C and SPI buses.')),
+    return el('div', {}, el('div', { class: 'page-header' }, el('h1', {}, 'Serial Peripherals')),
         Card({ title: 'Serial subsystem', subtitle: 'Enable serial before configuring individual ports.' }, subsystemEnabled.wrap),
         rows.length ? rows.map(row => Card({ title: row.peripheral.human_name || row.peripheral.device, subtitle: row.peripheral.device }, row.enabled.wrap, row.baud.wrap, row.mode.wrap, row.owner.wrap)) : el('p', { class: 'muted' }, 'No serial peripherals on this board.'),
         rows.length ? Card({ title: 'Serial actions' }, ActionList(

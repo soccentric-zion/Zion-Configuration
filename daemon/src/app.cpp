@@ -670,6 +670,10 @@ Response App::serve_static(const Request& req) const {
     if (!data) return text_response(404, "");
     Response res;
     res.content_type = mime_type(target);
+    // The UI is native ES modules with no build hashes in their names. After
+    // an update, a browser that reused cached modules could run old and new
+    // files together, so every static file is revalidated.
+    res.headers["cache-control"] = "no-cache";
     res.body = *data;
     return res;
 }

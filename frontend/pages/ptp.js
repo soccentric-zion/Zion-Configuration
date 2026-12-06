@@ -43,8 +43,7 @@ export async function render(api, store) {
 
     return el('div', { class: 'time-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'PTP'),
-            el('p', {}, 'Configure precision clock synchronization from a PTP grandmaster.')),
+            el('h1', {}, 'PTP')),
         Card({
             title: 'Precision Time Protocol',
             subtitle: 'PTP takes precedence over NTP when enabled.',

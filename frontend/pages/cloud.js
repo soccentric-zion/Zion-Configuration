@@ -24,13 +24,12 @@ export async function render(api, store) {
     const clientCert = Field({
         label: 'Client certificate', type: 'select', value: mqtt.client_cert_id || '',
         options: clientCertOptions,
-        help: 'Client cert for mutual-TLS broker auth, from the device cert store (Security page).',
+        help: 'For mutual-TLS brokers. Certificates are added under Access & Security → TLS & VPN.',
     });
     const clientId = Field({ label: 'MQTT client ID', value: mqtt.client_id, placeholder: 'zion-01', help: 'Identifier this device presents to the broker; must be unique per broker.' });
 
     const cloudCard = Card({
         title: 'MQTT cloud connection',
-        subtitle: 'Connect this device to a cloud broker for telemetry and events.',
         footer: ActionList(
             ActionRow('Test connection', 'Check whether the configured broker is reachable from this device.', Button({
                 variant: 'outline',
@@ -59,7 +58,6 @@ export async function render(api, store) {
 
     return el('div', {},
         el('div', { class: 'page-header' },
-            el('h1', {}, 'Cloud'),
-            el('p', {}, 'Configure MQTT connectivity for cloud telemetry and device events.')),
+            el('h1', {}, 'Cloud')),
         cloudCard);
 }

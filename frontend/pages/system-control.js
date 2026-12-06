@@ -8,7 +8,7 @@ import { ActionList, ActionRow } from '../components/action-row.js';
 
 export function render(api, store) {
     const systemReset = Button({
-        variant: 'outline',
+        variant: 'destructive-outline',
         onClick: async () => {
             const typed = await promptDialog({
                 title: 'Reset system settings?',
@@ -45,8 +45,7 @@ export function render(api, store) {
 
     return el('div', { class: 'system-control-page' },
         el('div', { class: 'page-header' },
-            el('h1', {}, 'System Control'),
-            el('p', {}, 'Reset configuration or return the device to its installed defaults.')),
+            el('h1', {}, 'System Control')),
         Card({
             title: 'System controls',
             subtitle: 'These actions change persistent device state and may require a reconnect.',

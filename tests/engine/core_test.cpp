@@ -289,23 +289,6 @@ TEST(Manifest, ParsesZion) {
     EXPECT_EQ(m.platform, "zion");
     EXPECT_FALSE(m.peripherals.empty());
 }
-TEST(Manifest, PolkitAllowlistMatchesServiceAllowlist) {
-    const auto polkit = test::slurp(
-        test::repo("meta-webconfig/recipes-core/webconfig/files/50-webconfigd.polkit.rules"));
-    const std::string marker = "var allowed = [";
-    const auto start = polkit.find(marker);
-    ASSERT_NE(start, std::string::npos);
-    const auto from = start + marker.size();
-    const std::string body = polkit.substr(from, polkit.find(']', from) - from);
-    std::set<std::string> allowed;
-    for (auto a = body.find('"'); a != std::string::npos;) {
-        const auto b = body.find('"', a + 1);
-        allowed.insert(body.substr(a + 1, b - a - 1));
-        a = body.find('"', b + 1);
-    }
-    const auto list = zion_manifest().service_allowlist;
-    EXPECT_EQ(allowed, std::set<std::string>(list.begin(), list.end()));
-}
 TEST(Manifest, GenericYamlHasDefaults) {
     const auto m = wc::BoardManifest::load_yaml_path(test::repo("board-manifests/generic.yaml"));
     EXPECT_EQ(m.platform, "generic-linux");

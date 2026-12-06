@@ -19,3 +19,18 @@ export function Table({ columns = [], caption } = {}, rows = []) {
 export function row(...cells) {
   return el('tr', {}, ...cells.map(c => el('td', {}, c)));
 }
+
+/** Give every cell a data-label from its column heading (for stacked rows on
+ * narrow screens). Watches `root` so rows added later get labels too. */
+export function labelTableCells(root) {
+  const label = () => {
+    for (const cell of root.querySelectorAll('table.table td:not([data-label])')) {
+      const table = cell.closest('table');
+      const heads = table.tHead && table.tHead.rows[0] ? table.tHead.rows[0].cells : [];
+      const index = [...cell.parentElement.children].indexOf(cell);
+      cell.dataset.label = heads[index] ? heads[index].textContent : '';
+    }
+  };
+  new MutationObserver(label).observe(root, { childList: true, subtree: true });
+  label();
+}

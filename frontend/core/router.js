@@ -6,12 +6,14 @@
 import { el, mount } from './dom.js';
 import { api } from './api.js';
 import { Store } from './store.js';
-import { isDirty, watchForEdits, setSaveHandler, saveDirtyPage } from './dirty-guard.js';
+import { isDirty, clearDirty, watchForEdits, setSaveHandler, saveDirtyPage } from './dirty-guard.js';
 import { startProgress, finishProgress } from '../components/progress-bar.js';
 import { choiceDialog } from '../components/modal.js';
 import { PageSkeleton } from '../components/skeleton.js';
 import { EmptyState } from '../components/empty-state.js';
-import { NAV, ROUTE_IDS, routeMeta } from '../pages/registry.js';
+import { NAV, ROUTE_IDS, routeMeta, sectionMeta, sectionPages } from '../pages/registry.js';
+import { ChangesBar } from '../components/changes-bar.js';
+import { PRODUCT_NAME } from '../components/logo.js';
 
 let sidebarApi = null;
 let topbarApi = null;
@@ -106,10 +108,74 @@ async function handleHashChange() {
   location.hash = targetHash;
 }
 
+let changesBar = null;
+
+/** Tabs for the other pages of the current section (none for a one-page section). */
+function SectionTabs(sectionId, routeId) {
+  const pages = sectionPages(sectionId, Store.context());
+  if (pages.length < 2) return null;
+  return el('nav', { class: 'section-tabs', 'aria-label': `${sectionMeta(sectionId).label} pages` },
+    ...pages.map(page => el('a', {
+      href: `#/${page.id}`,
+      class: `section-tab${page.id === routeId ? ' active' : ''}`,
+      'aria-current': page.id === routeId ? 'page' : null,
+      onclick: (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+        e.preventDefault();
+        go(page.id);
+      },
+    }, page.label)));
+}
+
+const SAVE_LABEL = /^(save\b|apply settings$)/i;
+const APPLY_LABEL = /^apply\b/i;
+
+/** Hide an action (and its toolbar / card) that the changes bar now covers. */
+function absorbAction(button) {
+  const item = button.closest('.action-item');
+  if (!item) { button.hidden = true; return; }
+  item.hidden = true;
+  const list = item.closest('.action-list');
+  if (list && ![...list.children].some(child => !child.hidden)) {
+    list.hidden = true;
+    const footer = list.closest('.card-footer');
+    if (footer && ![...footer.children].some(child => !child.hidden)) footer.hidden = true;
+    const card = list.closest('.card');
+    const body = card && card.querySelector(':scope > .card-body');
+    if (body && ![...body.children].some(child => !child.hidden)) card.hidden = true;
+  }
+}
+
+/** Find the page's save action (and an apply action in the same card) and
+ * replace both with one sticky changes bar. */
+function attachChangesBar(view) {
+  if (changesBar) { changesBar.destroy(); changesBar = null; }
+  const buttons = [...view.querySelectorAll('button')];
+  const saveButton = buttons.find(button => button.run && SAVE_LABEL.test(button.textContent.trim()));
+  if (!saveButton) { view.dataset.noSave = '1'; return; }
+  delete view.dataset.noSave;
+  const card = saveButton.closest('.card');
+  const applies = buttons.filter(button => button !== saveButton && button.run && APPLY_LABEL.test(button.textContent.trim())
+    && button.closest('.card') === card);
+  const applyButton = applies.length === 1 ? applies[0] : null;
+  const label = /apply/i.test(saveButton.textContent) ? 'Save & apply' : null;
+  setSaveHandler(async () => { await saveButton.run(); if (applyButton) await applyButton.run(); });
+  changesBar = ChangesBar({
+    save: () => saveButton.run(),
+    apply: applyButton ? () => applyButton.run() : null,
+    label,
+    onDiscard: () => { clearDirty(); renderCurrent(); },
+  });
+  absorbAction(saveButton);
+  if (applyButton) absorbAction(applyButton);
+  view.appendChild(changesBar.element);
+}
+
 export async function renderCurrent() {
   const route = parse();
   current = route;
-  if (sidebarApi) sidebarApi.setActive(route);
+  const meta = route ? routeMeta(route) : null;
+  if (sidebarApi) sidebarApi.setActive(meta ? meta.section : null, route);
 
   Store.clearTimers();
   Store.runCleanups();
@@ -119,7 +185,7 @@ export async function renderCurrent() {
 
   if (route == null) {
     if (topbarApi) topbarApi.setTitle('Not found');
-    document.title = 'Not found — SoCcentric WebConfig';
+    document.title = `Not found · ${PRODUCT_NAME}`;
     mount(view, EmptyState({
       iconName: 'alertTriangle',
       title: 'Page not found',
@@ -128,15 +194,16 @@ export async function renderCurrent() {
     return;
   }
 
-  const meta = routeMeta(route);
-  if (topbarApi) topbarApi.setTitle(meta ? meta.label : route);
-  document.title = meta ? `${meta.label} — SoCcentric WebConfig` : 'SoCcentric WebConfig';
+  const section = sectionMeta(meta.section);
+  if (topbarApi) topbarApi.setTitle(meta.label, section && section.label !== meta.label ? section.label : null);
+  document.title = `${meta.label} · ${PRODUCT_NAME}`;
 
-  mount(view, el('div', { class: 'page-loading' }, PageSkeleton()));
+  const tabs = SectionTabs(meta.section, route);
+  mount(view, el('div', { class: 'page-loading' }, tabs, PageSkeleton()));
   startProgress();
 
-  if (meta && meta.adminOnly && Store.role !== 'admin') {
-    mount(view, EmptyState({ iconName: 'shield', title: 'Admin role required', description: 'Sign in as an administrator to view this page.' }));
+  if (meta.adminOnly && Store.role !== 'admin') {
+    mount(view, tabs, EmptyState({ iconName: 'shield', title: 'Admin role required', description: 'Sign in as an administrator to view this page.' }));
     finishProgress();
     return;
   }
@@ -144,20 +211,20 @@ export async function renderCurrent() {
   try {
     const mod = await meta.loader();
     const node = await mod.render(api, Store);
+    if (current !== route) return; // navigated away while loading
     node.classList.add('page-surface');
-    mount(view, node);
+    mount(view, tabs, node);
     view.classList.remove('page-enter');
     void view.offsetWidth; // restart the animation on every navigation
     view.classList.add('page-enter');
     watchForEdits(view);
-    const saveButton = [...view.querySelectorAll('button')].find(button => /^save(?:\b|\s)/i.test(button.textContent.trim()) || /^apply settings$/i.test(button.textContent.trim()));
-    if (saveButton && saveButton.run) setSaveHandler(() => saveButton.run());
+    attachChangesBar(view);
     // Move focus to the new page for screen-reader/keyboard users — a bare
     // hash change otherwise leaves focus stranded on the sidebar link.
     view.setAttribute('tabindex', '-1');
     view.focus({ preventScroll: true });
   } catch (e) {
-    mount(view, EmptyState({ iconName: 'alertTriangle', title: 'Couldn’t load this page', description: e.message }));
+    mount(view, tabs, EmptyState({ iconName: 'alertTriangle', title: 'Couldn’t load this page', description: e.message }));
   } finally {
     finishProgress();
   }
