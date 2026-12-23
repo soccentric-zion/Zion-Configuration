@@ -33,7 +33,7 @@ std::string why(const wc::Applier& a, const Config& c) {
 namespace {
 Config ap_config(bool enabled) {
     Config c;
-    c.network.ap_mode = {enabled, "no-config", "SoCcentric-Setup", "change-me-now"};
+    c.network.ap_mode = {enabled, "no-config", "SOCCENTRIC-Setup", "change-me-now"};
     return c;
 }
 }  // namespace
@@ -55,7 +55,7 @@ TEST(Ap, EnableDisableAndRollback) {
     const auto net = d / "etc/systemd/network/20-ap.network";
     a.apply(d.sysroot(), ap_config(true));
     EXPECT_TRUE(has(slurp(hostapd), "interface=wlan0"));
-    EXPECT_TRUE(has(slurp(hostapd), "ssid=SoCcentric-Setup"));
+    EXPECT_TRUE(has(slurp(hostapd), "ssid=SOCCENTRIC-Setup"));
     EXPECT_TRUE(has(slurp(hostapd), "wpa_passphrase=change-me-now"));
     EXPECT_TRUE(has(slurp(dnsmasq), "dhcp-range=192.168.4.10,192.168.4.50"));
     EXPECT_TRUE(has(slurp(net), "Address=192.168.4.1/24"));

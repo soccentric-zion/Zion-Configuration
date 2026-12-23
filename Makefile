@@ -1,4 +1,4 @@
-# SoCcentric WebConfig — top-level Makefile.
+# SOCCENTRIC WebConfig — top-level Makefile.
 #
 # The repo-root Makefile is the single entry point for build/test/lint.
 # Everything compiles inside Docker (docker/Dockerfile), so a stock host needs

@@ -73,7 +73,7 @@ config_defaults:
     ap_mode:
       enabled: false
       trigger: no-config
-      ssid: SoCcentric-Setup
+      ssid: SOCCENTRIC-Setup
       passphrase: change-me-now
     vlan: []
     bridges: []

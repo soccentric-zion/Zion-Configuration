@@ -148,7 +148,7 @@ void from_json(const Json& j, ApMode& v) {
     const ApMode d{};  // value of an absent section
     field(j, "enabled", v.enabled, d.enabled);
     field(j, "trigger", v.trigger, "no-config");
-    field(j, "ssid", v.ssid, "SoCcentric-Setup");
+    field(j, "ssid", v.ssid, "SOCCENTRIC-Setup");
     field(j, "passphrase", v.passphrase, "change-me-now");
 }
 
