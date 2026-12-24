@@ -10,7 +10,8 @@
 namespace wcd {
 
 std::string event_payload(const wc::AlertEvent& event, const wc::AlertRule& rule);
-std::vector<std::string> webhook_args(const std::string& url, const wc::fs::path& payload_file);
+// The curl options that post `payload`.
+std::string webhook_options(const std::string& payload);
 // Sends the event to the actions the rule asks for. Does nothing off a live root.
 void dispatch_event(const wc::Sysroot& root, const wc::AlertsConfig& alerts,
                     const wc::AlertRule& rule, const wc::AlertEvent& event);

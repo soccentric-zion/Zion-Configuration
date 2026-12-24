@@ -1,6 +1,7 @@
 // Live network state, read-only. Settings are in settings.cpp.
 #include <arpa/inet.h>
 #include <ifaddrs.h>
+#include <netdb.h>
 
 #include <charconv>
 
@@ -69,6 +70,16 @@ Json enumerate_live(const wc::Sysroot& root) {
     return live;
 }
 
+std::optional<std::string> resolve_error(const std::string& name) {
+    addrinfo hints{};
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* list = nullptr;
+    const int rc = getaddrinfo(name.c_str(), nullptr, &hints, &list);
+    if (rc != 0) return name + ": " + gai_strerror(rc);
+    freeaddrinfo(list);
+    return std::nullopt;
+}
+
 Response get(Ctx& c) { return json_response({{"live", enumerate_live(c.root())}}); }
 
 Response connectivity_test(Ctx& c) {
@@ -88,8 +99,11 @@ Response connectivity_test(Ctx& c) {
         gw = run("ping", {"-c", "1", "-W", "1", *gateway});
         gw["detail"] = "gateway " + *gateway + ": " + gw["detail"].get<std::string>();
     }
-    Json dns = run("getent", {"hosts", "example.com"});
-    if (dns["ok"].get<bool>()) dns["detail"] = "resolved example.com";
+    Json dns = {{"ok", false}, {"detail", "not tested (fake sysroot)"}};
+    if (c.root().is_real_root()) {
+        const auto error = resolve_error("example.com");
+        dns = {{"ok", !error}, {"detail", error ? *error : "resolved example.com"}};
+    }
     return json_response({{"gateway", gw},
                           {"public", run("ping", {"-c", "1", "-W", "1", "1.1.1.1"})},
                           {"dns", dns}});

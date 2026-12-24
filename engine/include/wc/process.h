@@ -25,6 +25,14 @@ struct CommandError : std::runtime_error {
 };
 
 // Runs a command and returns its output; throws CommandError if it fails.
-std::string run_cmd(const std::string& cmd, const std::vector<std::string>& args);
+std::string run_cmd(const std::string& cmd, const std::vector<std::string>& args,
+                    const std::optional<std::string>& input = std::nullopt);
+
+// Runs curl with 10 seconds to finish and returns the body. `options` are lines
+// of a curl config file, given on stdin: other users can read a command line,
+// and a URL can hold a password or a token.
+std::string run_curl(const std::string& url, const std::string& options = "");
+// A value for a line of a curl config file.
+std::string curl_quote(const std::string& value);
 
 }  // namespace wc

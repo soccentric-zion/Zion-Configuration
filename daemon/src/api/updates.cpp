@@ -8,12 +8,6 @@
 namespace wcd::api::updates {
 namespace {
 
-Json fetch_json_text(const std::string& url) {
-    // "--" keeps a configured URL from being read as a curl option.
-    return wc::run_cmd("curl",
-                       {"--fail", "--silent", "--show-error", "--max-time", "10", "--", url});
-}
-
 // What the update service reports; nothing is filled in when it cannot answer.
 Json status_json(const Ctx& c) {
     instr::istate::UpdateStatus s;
@@ -147,7 +141,7 @@ Response ota_check(Ctx& c) {
                               {"server_url", url},
                               {"update_available", nullptr},
                               {"reason", "remote checks are disabled in the fake sysroot"}});
-    const std::string output = fetch_json_text(url).get<std::string>();
+    const std::string output = wc::run_curl(url);
     Json remote;
     try {
         remote = wc::parse_json(output);
@@ -185,7 +179,7 @@ Response backup_check(Ctx& c) {
                               {"connected", false},
                               {"server_url", url},
                               {"reason", "remote checks are disabled in the fake sysroot"}});
-    const std::string output = fetch_json_text(url).get<std::string>();
+    const std::string output = wc::run_curl(url);
     Json remote = nullptr;
     try {
         remote = wc::parse_json(output);

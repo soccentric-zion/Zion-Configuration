@@ -1,5 +1,7 @@
 #include "wc/monitoring.h"
 
+#include <sys/statvfs.h>
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -101,16 +103,9 @@ std::pair<std::uint64_t, std::uint64_t> fs_usage(const Sysroot& root, const std:
                 w.size() > 1 ? number<std::uint64_t>(w[1]).value_or(0) : 0};
     }
     if (!root.is_real_root()) return {0, 0};
-    const auto res = run_process("df", {"-P", "-k", "--", target});
-    if (!res.ok()) return {0, 0};
-    const auto out = lines(res.out);
-    if (out.size() < 2) return {0, 0};
-    const auto f = words(out[1]);
-    if (f.size() < 4) return {0, 0};
-    const auto total = number<std::uint64_t>(f[1]);
-    const auto avail = number<std::uint64_t>(f[3]);
-    if (!total || !avail) return {0, 0};
-    return {saturating_kib_to_bytes(*total), saturating_kib_to_bytes(*avail)};
+    struct statvfs fs{};
+    if (::statvfs(target.c_str(), &fs) != 0) return {0, 0};
+    return {std::uint64_t{fs.f_blocks} * fs.f_frsize, std::uint64_t{fs.f_bavail} * fs.f_frsize};
 }
 
 std::vector<Mount> read_mounts(const Sysroot& root) {

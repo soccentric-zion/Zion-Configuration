@@ -133,14 +133,38 @@ ProcessResult run_process(const std::string& cmd, const std::vector<std::string>
     return res;
 }
 
-std::string run_cmd(const std::string& cmd, const std::vector<std::string>& args) {
-    const auto r = run_process(cmd, args);
+std::string run_cmd(const std::string& cmd, const std::vector<std::string>& args,
+                    const std::optional<std::string>& input) {
+    const auto r = run_process(cmd, args, input);
     if (!r.ok())
         throw CommandError(
             "command `" + cmd + "` failed (" +
             (r.code ? "exit " + std::to_string(*r.code) : std::string("no exit code")) +
             "): " + r.err);
     return r.out;
+}
+
+std::string curl_quote(const std::string& value) {
+    std::string out = "\"";
+    for (const char c : value) {
+        if (c == '\n')
+            out += "\\n";
+        else if (c == '\r')
+            out += "\\r";
+        else {
+            if (c == '"' || c == '\\') out += '\\';
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
+std::string run_curl(const std::string& url, const std::string& options) {
+    // -q: no ~/.curlrc. Only the web protocols, whatever the URL says.
+    return run_cmd("curl",
+                   {"-q", "--fail", "--silent", "--show-error", "--globoff", "--max-time", "10",
+                    "--proto", "=http,https", "--config", "-"},
+                   options + "url = " + curl_quote(url) + "\n");
 }
 
 }  // namespace wc

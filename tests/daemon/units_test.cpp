@@ -1,5 +1,9 @@
 // Helpers behind the daemon: dispatch, parsers, TLS, throttle, redirects.
+#include <arpa/inet.h>
 #include <gtest/gtest.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <set>
@@ -11,6 +15,7 @@
 #include "harness.h"
 #include "jobs.h"
 #include "tls.h"
+#include "wc/process.h"
 
 using test::has;
 using wc::Json;
@@ -21,9 +26,74 @@ wc::AlertEvent event() { return {"t=60", "disk-full", wc::AlertState::Fired, 94.
 wc::AlertRule rule(std::vector<std::string> actions) {
     return {"disk-full", true, "disk.pct", ">", 90.0, 60, std::move(actions)};
 }
-bool contains(const std::vector<std::string>& v, const std::string& s) {
-    return std::find(v.begin(), v.end(), s) != v.end();
-}
+
+// Answers one HTTP request on a local port. While the client waits, looks for
+// `needle` in the command lines of all processes.
+class OneShotServer {
+public:
+    OneShotServer(std::string reply, std::string needle)
+        : reply_(std::move(reply)), needle_(std::move(needle)) {
+        fd_ = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t size = sizeof addr;
+        bind(fd_, reinterpret_cast<sockaddr*>(&addr), size);
+        listen(fd_, 1);
+        getsockname(fd_, reinterpret_cast<sockaddr*>(&addr), &size);
+        port_ = ntohs(addr.sin_port);
+        thread_ = std::thread([this] { serve(); });
+    }
+    ~OneShotServer() {
+        wait();
+        close(fd_);
+    }
+    std::string url(const std::string& path) const {
+        return "http://127.0.0.1:" + std::to_string(port_) + path;
+    }
+    std::string wait() {
+        stop_ = true;
+        if (thread_.joinable()) thread_.join();
+        return seen_;
+    }
+    bool contacted() { return !wait().empty(); }
+    bool on_a_command_line() const { return exposed_; }
+
+private:
+    void serve() {
+        pollfd p{fd_, POLLIN, 0};
+        while (poll(&p, 1, 100) == 0)
+            if (stop_) return;
+        const int client = accept(fd_, nullptr, nullptr);
+        char buf[4096];
+        while (true) {
+            const auto end = seen_.find("\r\n\r\n");
+            const auto length = seen_.find("Content-Length: ");
+            if (end != std::string::npos &&
+                (length == std::string::npos ||
+                 seen_.size() >= end + 4 + std::stoul(seen_.substr(length + 16))))
+                break;
+            const auto n = read(client, buf, sizeof buf);
+            if (n <= 0) break;
+            seen_.append(buf, static_cast<std::size_t>(n));
+        }
+        for (const auto& e : wc::fs::directory_iterator("/proc")) {
+            const auto line = wc::try_read_file(e.path() / "cmdline");
+            exposed_ = exposed_ || (line && has(*line, needle_));
+        }
+        const std::string head =
+            "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(reply_.size()) + "\r\n\r\n";
+        for (const std::string& part : {head, reply_})
+            EXPECT_EQ(write(client, part.data(), part.size()), static_cast<ssize_t>(part.size()));
+        close(client);
+    }
+    std::string reply_, needle_, seen_;
+    std::atomic<bool> stop_{false};
+    bool exposed_ = false;
+    int fd_ = -1;
+    std::uint16_t port_ = 0;
+    std::thread thread_;
+};
 }  // namespace
 
 TEST(Dispatch, PayloadCarriesEventAndRule) {
@@ -35,20 +105,41 @@ TEST(Dispatch, PayloadCarriesEventAndRule) {
     EXPECT_EQ(v["threshold"], 90.0);
 }
 
-TEST(Dispatch, WebhookArguments) {
-    const auto web = wcd::webhook_args("https://hook.example/x", "/tmp/p.json");
-    for (const char* a : {"-X", "POST", "@/tmp/p.json", "https://hook.example/x"})
-        EXPECT_TRUE(contains(web, a)) << a;
+TEST(Dispatch, WebhookIsPostedWithoutItsUrlOnACommandLine) {
+    OneShotServer server("{\"ok\":true}", "planted-token");
+    const std::string payload = R"({"a":"quote \" and \\ and [x]{1,2}"})";
+    EXPECT_EQ(
+        wc::run_curl(server.url("/hook?key=planted-token\"[1-2]"), wcd::webhook_options(payload)),
+        "{\"ok\":true}");
+    const std::string seen = server.wait();
+    EXPECT_TRUE(has(seen, "POST /hook?key=planted-token\"[1-2] ")) << seen;
+    EXPECT_TRUE(has(seen, "Content-Type: application/json")) << seen;
+    EXPECT_TRUE(has(seen, "\r\n\r\n" + payload)) << seen;
+    EXPECT_FALSE(server.on_a_command_line());
+}
+
+TEST(Dispatch, OnlyWebAddressesAreFetched) {
+    EXPECT_THROW(wc::run_curl("file:///etc/hostname"), wc::CommandError);
+    EXPECT_THROW(wc::run_curl("http://127.0.0.1:1/\nurl = \"file:///etc/hostname\""),
+                 wc::CommandError);
 }
 
 TEST(Dispatch, DoesNothingOffALiveRoot) {
     test::TempDir dir;
+    OneShotServer server("", "");
     wc::AlertsConfig alerts;
     alerts.enabled = true;
-    alerts.webhooks = {"https://hook.example/x"};
+    alerts.webhooks = {server.url("/x")};
     wcd::dispatch_event(dir.sysroot(), alerts, rule({"webhook"}), event());
     wcd::dispatch_event(dir.sysroot(), alerts, rule({"ui"}), event());
-    EXPECT_FALSE(wc::fs::exists(dir.sysroot().webconfig_dir() / "alert-out"));
+    EXPECT_FALSE(server.contacted());
+}
+
+TEST(Connectivity, ResolvesNamesInProcess) {
+    EXPECT_FALSE(wcd::api::network::resolve_error("localhost"));
+    const auto error = wcd::api::network::resolve_error("no-such-name.invalid");
+    ASSERT_TRUE(error);
+    EXPECT_TRUE(has(*error, "no-such-name.invalid: ")) << *error;
 }
 
 TEST(IoParsers, Lsusb) {

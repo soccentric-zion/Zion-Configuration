@@ -85,6 +85,8 @@ WC_HANDLER(connectivity_test);
 Json enumerate_live(const wc::Sysroot& root);
 // The IPv4 default gateway in the text of /proc/net/route.
 std::optional<std::string> parse_default_gateway(const std::string& route_table);
+// Why `name` cannot be resolved; empty when it can.
+std::optional<std::string> resolve_error(const std::string& name);
 }  // namespace network
 namespace services {
 WC_HANDLER(list);

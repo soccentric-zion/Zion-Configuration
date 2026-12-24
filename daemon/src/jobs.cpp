@@ -7,32 +7,6 @@
 #include "wc/process.h"
 
 namespace wcd {
-namespace {
-
-wc::fs::path stage_payload(const wc::Sysroot& root, const wc::AlertEvent& event,
-                           const std::string& payload) {
-    const auto dir = root.webconfig_dir() / "alert-out";
-    wc::make_dirs(dir);
-    std::string name = event.ts;
-    for (char& c : name) {
-        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                        (c >= '0' && c <= '9') || c == '-' || c == '.';
-        if (!ok) c = '_';
-    }
-    const auto path = dir / (name + ".json");
-    wc::write_private_file(path, payload);
-    return path;
-}
-
-void send(const std::string& cmd, const std::vector<std::string>& args, const std::string& what) {
-    try {
-        wc::run_cmd(cmd, args);
-    } catch (const wc::CommandError& e) {
-        spdlog::warn("{} failed: {}", what, e.what());
-    }
-}
-
-}  // namespace
 
 std::string event_payload(const wc::AlertEvent& event, const wc::AlertRule& rule) {
     return dump(Json{{"rule_id", event.rule_id},
@@ -44,17 +18,9 @@ std::string event_payload(const wc::AlertEvent& event, const wc::AlertRule& rule
                      {"threshold", rule.threshold}});
 }
 
-std::vector<std::string> webhook_args(const std::string& url, const wc::fs::path& payload_file) {
-    return {"-sS",
-            "-m",
-            "10",
-            "-X",
-            "POST",
-            "-H",
-            "Content-Type: application/json",
-            "--data-binary",
-            "@" + payload_file.string(),
-            url};
+std::string webhook_options(const std::string& payload) {
+    return "header = \"Content-Type: application/json\"\ndata-raw = " + wc::curl_quote(payload) +
+           "\n";
 }
 
 void dispatch_event(const wc::Sysroot& root, const wc::AlertsConfig& alerts,
@@ -63,13 +29,14 @@ void dispatch_event(const wc::Sysroot& root, const wc::AlertsConfig& alerts,
     if (std::find(rule.actions.begin(), rule.actions.end(), "webhook") == rule.actions.end() ||
         alerts.webhooks.empty())
         return;
-    const std::string payload = event_payload(event, rule);
-    try {
-        const auto file = stage_payload(root, event, payload);
-        for (const auto& url : alerts.webhooks)
-            send("curl", webhook_args(url, file), "alert webhook POST to " + url);
-    } catch (const std::exception& e) {
-        spdlog::warn("alert dispatch failed: {}", e.what());
+    const std::string options = webhook_options(event_payload(event, rule));
+    for (std::size_t i = 0; i < alerts.webhooks.size(); ++i) {
+        try {
+            wc::run_curl(alerts.webhooks[i], options);
+        } catch (const wc::CommandError& e) {
+            // The URL can hold a token, so the log names only its place in the list.
+            spdlog::warn("alert webhook {} failed: {}", i + 1, e.what());
+        }
     }
 }
 
