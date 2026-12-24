@@ -848,6 +848,36 @@ TEST(Security, Put) {
     EXPECT_EQ(r.json()["session_idle_timeout_secs"], 1200);
 }
 
+TEST(System, PowerGoesThroughIstate) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    add_user(h, admin, "tech", "operator");
+    const auto power = [&](const Client& who, const char* action) {
+        return h.send("POST", "/api/v1/system/power", who, Json{{"action", action}});
+    };
+    EXPECT_EQ(power(h.login("tech"), "reboot").status, 403);
+    EXPECT_EQ(power(admin, "halt").status, 400);
+    EXPECT_TRUE(h.istate.powers.empty());
+    EXPECT_EQ(power(admin, "reboot").status, 200);
+    EXPECT_EQ(power(admin, "poweroff").status, 200);
+    ASSERT_EQ(h.istate.powers.size(), 2u);
+    EXPECT_EQ(h.istate.powers[0].action(), "reboot");
+    EXPECT_EQ(h.istate.powers[1].action(), "poweroff");
+    EXPECT_EQ(h.istate.powers[1].actor(), "admin");
+    h.istate.on_power = [](const auto&, auto& out) {
+        out.set_ok(false);
+        out.set_code("busy");
+        return grpc::Status::OK;
+    };
+    auto r = power(admin, "reboot");
+    EXPECT_EQ(r.status, 409);
+    EXPECT_TRUE(has(r.body, "update is being installed")) << r.body;
+    h.istate.has_power = false;
+    r = power(admin, "reboot");
+    EXPECT_EQ(r.status, 501);
+    EXPECT_TRUE(has(r.body, "not available")) << r.body;
+}
+
 TEST(FactoryReset, SettingsResetKeepsTheAccounts) {
     Harness h;
     const Client admin = h.boot_admin();

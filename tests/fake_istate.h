@@ -51,6 +51,9 @@ public:
     std::vector<istate::SpokeControlRequest> controls;
     std::vector<istate::RelayRequest> relays;
     std::vector<istate::ResetRequest> resets;
+    std::vector<istate::PowerRequest> powers;
+    std::vector<istate::TailSpec> tails;
+    bool has_power = true;  // false: an istate without the call
     std::vector<istate::ConfirmChangeRequest> confirms;
     std::vector<istate::PairHqRequest> pairings;
     std::vector<istate::UpdateActionRequest> update_actions;
@@ -69,6 +72,7 @@ public:
     std::function<grpc::Status(const istate::SpokeControlRequest&, common::Ack&)> on_control;
     std::function<grpc::Status(const istate::RelayRequest&, common::Ack&)> on_relay;
     std::function<grpc::Status(const istate::ResetRequest&, common::Ack&)> on_reset;
+    std::function<grpc::Status(const istate::PowerRequest&, common::Ack&)> on_power;
     std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_confirm;
     std::function<grpc::Status(const istate::PairHqRequest&, istate::PairHqReply&)> on_pair;
     std::function<grpc::Status(const istate::UpdateActionRequest&, common::Ack&)> on_update_action;
@@ -143,7 +147,7 @@ private:
         out->set_ok(true);
         return run(on_relay, *in, *out);
     }
-    Status StreamLogs(Ctx* ctx, const istate::TailSpec*,
+    Status StreamLogs(Ctx* ctx, const istate::TailSpec* spec,
                       grpc::ServerWriter<instr::logmanager::TailLine>* writer) override {
         if (const Status s = enter("StreamLogs"); !s.ok()) return s;
         std::vector<instr::logmanager::TailLine> lines;
@@ -151,6 +155,7 @@ private:
         {
             const std::lock_guard lock(mu);
             lines = logs;
+            tails.push_back(*spec);
             hold = hold_logs;
         }
         for (const auto& l : lines)
@@ -167,6 +172,14 @@ private:
         pairings.push_back(*in);
         out->set_ok(true);
         return run(on_pair, *in, *out);
+    }
+    Status Power(Ctx*, const istate::PowerRequest* in, common::Ack* out) override {
+        if (const Status s = enter("Power"); !s.ok()) return s;
+        const std::lock_guard lock(mu);
+        if (!has_power) return Status(grpc::StatusCode::UNIMPLEMENTED, "");
+        powers.push_back(*in);
+        out->set_ok(true);
+        return run(on_power, *in, *out);
     }
     Status Reset(Ctx*, const istate::ResetRequest* in, common::Ack* out) override {
         if (const Status s = enter("Reset"); !s.ok()) return s;

@@ -60,6 +60,7 @@ WC_HANDLER(get);
 WC_HANDLER(put);
 WC_HANDLER(info);
 WC_HANDLER(factory_reset);
+WC_HANDLER(power);
 WC_HANDLER(list_users);
 WC_HANDLER(create_user);
 WC_HANDLER(list_groups);

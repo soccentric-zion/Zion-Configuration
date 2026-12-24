@@ -113,9 +113,9 @@ They are removed at the first start, not imported, because importing them could
 cut the device off; the audit log lists what was removed. An old backup
 restores the UI's own data and names the device settings it ignored.
 
-There is no control for what istate does not offer: reboot and power off, PTP
-and GNSS time, a manual clock, the root password, the serial console, log
-forwarding, CAN, serial ports, a Wi-Fi scan and MCU firmware.
+There is no control for what istate does not offer: PTP and GNSS time, a manual
+clock, the root password, the serial console, log forwarding, CAN, serial
+ports, a Wi-Fi scan and MCU firmware.
 
 ## Persistent data
 

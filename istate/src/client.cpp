@@ -41,7 +41,8 @@ constexpr std::size_t kChunk = 256 * 1024;
         case grpc::StatusCode::UNAUTHENTICATED:
             throw IstateError(Kind::Denied, "device service refused the request: " + m);
         case grpc::StatusCode::UNIMPLEMENTED:
-            throw IstateError(Kind::Unsupported, "not supported by this device service version");
+            throw IstateError(Kind::Unsupported,
+                              "not available: this version of the device service cannot do it");
         default:
             throw IstateError(Kind::Internal, "device service error: " + m);
     }
@@ -163,6 +164,13 @@ instr::common::Ack IstateClient::factory_reset(const std::string& actor) {
     req.set_confirmation("FACTORY-RESET");
     req.set_actor(actor);
     return unary(&Stub::Reset, req, kWrite);
+}
+
+instr::common::Ack IstateClient::power(const std::string& action, const std::string& actor) {
+    istate::PowerRequest req;
+    req.set_action(action);
+    req.set_actor(actor);
+    return unary(&Stub::Power, req, kWrite);
 }
 
 instr::common::Ack IstateClient::unpair_hq(const std::string& actor) {

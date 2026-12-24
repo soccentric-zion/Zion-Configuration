@@ -66,6 +66,8 @@ public:
     // Restarts the device, which then erases everything but its identity:
     // settings, HQ pairing, logs, backups and the accounts of this UI.
     instr::common::Ack factory_reset(const std::string& actor);
+    // `action` is reboot or poweroff. Code "busy": an update is being installed.
+    instr::common::Ack power(const std::string& action, const std::string& actor);
 
     istate::PairHqReply pair_hq(const istate::PairHqRequest& req);
     instr::common::Ack unpair_hq(const std::string& actor);

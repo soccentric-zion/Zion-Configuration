@@ -56,7 +56,7 @@ export const NAV = [
   { id: 'telemetry', label: 'Telemetry', icon: 'signal', section: 'diagnostics', key: '4', loader: () => import('./telemetry.js') },
 
   { id: 'system', label: 'Identity', icon: 'settings', section: 'system', key: 's', loader: () => import('./system.js') },
-  { id: 'system-control', label: 'Reset', icon: 'settings', section: 'system', key: '0', loader: () => import('./system-control.js'), adminOnly: true },
+  { id: 'system-control', label: 'Power & reset', icon: 'power', section: 'system', key: '0', loader: () => import('./system-control.js'), adminOnly: true },
 ];
 
 export const ROUTE_IDS = NAV.map(n => n.id);

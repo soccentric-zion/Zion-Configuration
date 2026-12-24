@@ -43,6 +43,7 @@ const std::vector<Route>& routes() {
         {"GET", "/system", a::system_::get},
         {"PUT", "/system", a::system_::put},
         {"GET", "/system/info", a::system_::info},
+        {"POST", "/system/power", a::system_::power},
         {"POST", "/system/factory-reset", a::system_::factory_reset},
         {"GET", "/system/users", a::system_::list_users},
         {"POST", "/system/users", a::system_::create_user},

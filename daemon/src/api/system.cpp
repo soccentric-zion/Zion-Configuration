@@ -146,6 +146,24 @@ Response info(Ctx& c) {
          {"uptime_secs", wc::read_vitals(root).uptime_secs}});
 }
 
+Response power(Ctx& c) {
+    const auto action = c.body_strings({"action"})[0];
+    c.require_admin("system.power");
+    if (action != "reboot" && action != "poweroff")
+        throw ApiError::bad_request("action must be reboot or poweroff");
+    const auto reply = c.app.istate->power(action, c.user);
+    if (!reply.ok()) {
+        const std::string why =
+            reply.code() == "busy"
+                ? "An update is being installed. Wait until it is finished, then try again."
+                : "The device refused: " + reply.message();
+        c.audit("system.power", action + ": refused: " + reply.message());
+        throw ApiError::conflict(why);
+    }
+    c.audit("system.power", action);
+    return json_response({{"action", action}});
+}
+
 Response factory_reset(Ctx& c) {
     const auto f = c.body_strings({"confirm", "mode"});
     const std::string& mode = f[1];
