@@ -43,9 +43,13 @@ public:
           defaults_(std::move(defaults)) {}
 
     ConfigFile load() const;
+    void check(const ConfigFile& file) const;   // throws if commit would refuse it
     void commit(const ConfigFile& file) const;  // validates first
     ConfigFile update(const std::function<void(Config&)>& f) const;
     std::optional<ConfigFile> load_backup() const;
+    // Removes the settings that moved to istate from the database, including
+    // the passwords among them. Returns what was removed.
+    std::vector<std::string> drop_moved() const;
     fs::path file_path() const { return sysroot_.webconfig_dir() / "config.db"; }
 
 private:

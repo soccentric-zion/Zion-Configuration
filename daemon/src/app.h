@@ -9,6 +9,7 @@
 
 #include "backends.h"
 #include "http.h"
+#include "settings.h"
 #include "setup_code.h"
 #include "wc/alert.h"
 #include "wc/applier.h"
@@ -69,8 +70,7 @@ struct PendingConfirm {
 // Store, appliers and the commit/confirm window.
 class Engine {
 public:
-    Engine(wc::ConfigStore store, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals,
-           const wc::WifiRadio& radio);
+    Engine(wc::ConfigStore store, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals);
 
     wc::Config load() const { return store.load().config; }
     wc::Config update(const std::function<void(wc::Config&)>& f) const {
@@ -105,6 +105,7 @@ struct AppState {
     std::unique_ptr<wc::UpdateBackend> update_backend;
     std::unique_ptr<Systemd> systemd;
     std::unique_ptr<wc::IstateClient> istate;  // the device service; connects on use
+    std::unique_ptr<Settings> settings;        // device settings, through istate
     wc::fs::path users_path;
     std::unique_ptr<SetupCode> setup_code;
     LoginThrottle login_throttle;

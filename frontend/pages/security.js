@@ -1,6 +1,5 @@
 // Security page (spec §4.8): session/WireGuard config, TLS identity + CSR
-// generation, certificate inventory (upload/delete) and exposure/trust
-// (read-only).
+// generation, and certificate inventory (upload/delete).
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
@@ -22,9 +21,8 @@ function downloadText(name, text) {
 }
 
 export async function render(api, store) {
-  const [sec, exposure, wg, certs] = await Promise.all([
+  const [sec, wg, certs] = await Promise.all([
     api.get('/api/v1/security'),
-    api.get('/api/v1/security/exposure'),
     api.get('/api/v1/security/wireguard/pubkey').catch(() => ({ public_key: '', has_private_key: false })),
     api.get('/api/v1/security/certs').catch(() => []),
   ]);
@@ -124,16 +122,8 @@ export async function render(api, store) {
     }, 'Upload'))),
   }, certRows.length ? Table({ columns: ['ID', 'Kind', 'Subject', 'Expires', ''], caption: 'Certificates' }, certRows).element : EmptyState({ title: 'No certificates on file' }));
 
-  // ---------- Exposure (read-only) ----------
-  const exposureCard = Card({ title: 'Exposure', subtitle: 'Effective UI reachability and open services by interface.' },
-    el('div', { class: 'field-row' },
-      el('div', {}, el('div', { class: 'field-label' }, 'UI reachability'), el('div', { class: 'field-help' }, 'The WebConfig interface remains reachable for local recovery.'), Badge(exposure.ui_always_reachable ? 'yes' : 'no', exposure.ui_always_reachable ? 'info' : 'neutral')),
-      el('div', {}, el('div', { class: 'field-label' }, 'Plain HTTP'), el('div', { class: 'field-help' }, 'Port 80 only sends browsers to HTTPS.'), Badge('redirect only', 'success'))),
-    el('div', { class: 'stack' }, ...(exposure.per_interface || []).map(p =>
-      el('div', { class: 'row text-sm' }, el('strong', {}, p.interface + ':'), (p.open_services || []).join(', ') || 'none'))));
-
   return el('div', {},
     el('div', { class: 'page-header' }, el('h1', {}, 'Security')),
     configCard,
-    el('div', { class: 'card-grid' }, tlsCard, csrCard, certsCard, exposureCard));
+    el('div', { class: 'card-grid' }, tlsCard, csrCard, certsCard));
 }

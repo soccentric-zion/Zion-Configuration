@@ -19,65 +19,7 @@ bool valid(const wc::Applier& a, const Config& c) {
         return false;
     }
 }
-std::string why(const wc::Applier& a, const Config& c) {
-    try {
-        a.validate(kNever, c);
-        return "";
-    } catch (const wc::ApplyError& e) {
-        return e.what();
-    }
-}
 }  // namespace
-
-// ---- access point
-namespace {
-Config ap_config(bool enabled) {
-    Config c;
-    c.network.ap_mode = {enabled, "no-config", "SOCCENTRIC-Setup", "change-me-now"};
-    return c;
-}
-}  // namespace
-
-TEST(Ap, Validation) {
-    const wc::ApApplier a{wc::WifiRadio{}};
-    auto c = ap_config(true);
-    c.network.ap_mode.passphrase = "short";
-    EXPECT_FALSE(valid(a, c));
-    c = ap_config(true);
-    c.network.ap_mode.trigger = "magic";
-    EXPECT_FALSE(valid(a, c));
-}
-TEST(Ap, EnableDisableAndRollback) {
-    TempDir d;
-    const wc::ApApplier a{wc::WifiRadio{}};
-    const auto hostapd = d / "etc/hostapd/hostapd.conf";
-    const auto dnsmasq = d / "etc/dnsmasq.d/webconfig-ap.conf";
-    const auto net = d / "etc/systemd/network/20-ap.network";
-    a.apply(d.sysroot(), ap_config(true));
-    EXPECT_TRUE(has(slurp(hostapd), "interface=wlan0"));
-    EXPECT_TRUE(has(slurp(hostapd), "ssid=SOCCENTRIC-Setup"));
-    EXPECT_TRUE(has(slurp(hostapd), "wpa_passphrase=change-me-now"));
-    EXPECT_TRUE(has(slurp(dnsmasq), "dhcp-range=192.168.4.10,192.168.4.50"));
-    EXPECT_TRUE(has(slurp(net), "Address=192.168.4.1/24"));
-    EXPECT_TRUE(has(slurp(net), "DHCPServer=yes"));
-    a.apply(d.sysroot(), ap_config(false));
-    EXPECT_FALSE(wc::fs::exists(hostapd) || wc::fs::exists(dnsmasq) || wc::fs::exists(net));
-    TempDir fresh;
-    const wc::ApApplier b{wc::WifiRadio{}};
-    b.apply(fresh.sysroot(), ap_config(true));
-    b.rollback(fresh.sysroot());
-    EXPECT_FALSE(wc::fs::exists(fresh / "etc/hostapd/hostapd.conf"));
-}
-TEST(Ap, ManifestRadioOverridesDefaults) {
-    TempDir d;
-    const wc::ApApplier a{wc::WifiRadio{"wlan1", "a", 36}};
-    a.apply(d.sysroot(), ap_config(true));
-    const auto h = slurp(d / "etc/hostapd/hostapd.conf");
-    EXPECT_TRUE(has(h, "interface=wlan1") && has(h, "hw_mode=a") && has(h, "channel=36"));
-    EXPECT_FALSE(has(h, "interface=wlan0"));
-    EXPECT_TRUE(has(slurp(d / "etc/dnsmasq.d/webconfig-ap.conf"), "interface=wlan1"));
-    EXPECT_TRUE(has(slurp(d / "etc/systemd/network/20-ap.network"), "Name=wlan1"));
-}
 
 // ---- CAN
 namespace {
@@ -128,61 +70,6 @@ TEST(Can, ApplyRollbackAndDisabled) {
     off.enabled = false;
     a.apply(d.sysroot(), can_config(true, off));
     EXPECT_FALSE(wc::fs::exists(unit));
-}
-
-// ---- firewall
-namespace {
-Config iface_config(const std::vector<std::string>& services) {
-    Config c;
-    wc::Interface i;
-    i.name = "eth0";
-    i.enabled = true;
-    i.dhcp = true;
-    i.open_services = services;
-    c.network.interfaces.push_back(i);
-    return c;
-}
-}  // namespace
-
-TEST(Firewall, DefaultDenyKeepsUiOpen) {
-    const auto r = wc::render_nftables(iface_config({}));
-    EXPECT_TRUE(has(r, "policy drop"));
-    EXPECT_TRUE(has(r, "tcp dport 443 accept"));
-}
-TEST(Firewall, UiAndRedirectPortsStayOpen) {
-    const auto r = wc::render_nftables(Config{});
-    EXPECT_TRUE(has(r, "tcp dport 8443 accept"));
-    EXPECT_TRUE(has(r, "tcp dport 80 accept"));
-}
-TEST(Firewall, OpensServicesAndCustomPorts) {
-    const auto r = wc::render_nftables(iface_config({"ssh", "mqtt"}));
-    EXPECT_TRUE(has(r, "iifname \"eth0\" tcp dport 22 accept"));
-    EXPECT_TRUE(has(r, "iifname \"eth0\" tcp dport 1883 accept"));
-    Config c;
-    c.network.firewall.default_open_ports = {{9000, "tcp"}};
-    EXPECT_TRUE(has(wc::render_nftables(c), "tcp dport 9000 accept"));
-}
-TEST(Firewall, Validation) {
-    const wc::FirewallApplier a;
-    Config c;
-    c.network.firewall.default_open_ports = {{9000, "icmp"}};
-    EXPECT_FALSE(valid(a, c));
-    EXPECT_FALSE(valid(a, iface_config({"no-such-svc"})));
-    EXPECT_TRUE(wc::FirewallConfig{}.enabled);
-}
-TEST(Firewall, ApplyRollbackAndDisable) {
-    TempDir d;
-    const wc::FirewallApplier a;
-    const auto file = d / "etc/nftables.d/webconfig.nft";
-    auto c = iface_config({"ssh"});
-    a.apply(d.sysroot(), c);
-    EXPECT_TRUE(wc::fs::exists(file));
-    a.rollback(d.sysroot());
-    EXPECT_FALSE(wc::fs::exists(file));
-    a.apply(d.sysroot(), c);
-    c.network.firewall.enabled = false;
-    a.apply(d.sysroot(), c);
-    EXPECT_FALSE(wc::fs::exists(file));
 }
 
 // ---- GPIO
@@ -321,86 +208,6 @@ TEST(Journald, ApplyRemovesAndRestoresForwarder) {
     EXPECT_TRUE(wc::fs::exists(unit));
 }
 
-// ---- networkd
-namespace {
-wc::Interface eth(const std::string& name, bool dhcp, const char* address = nullptr,
-                  int prefix = -1, const char* gateway = nullptr) {
-    wc::Interface i;
-    i.name = name;
-    i.enabled = true;
-    i.dhcp = dhcp;
-    if (address) i.address = address;
-    if (prefix >= 0) i.prefix = static_cast<std::uint8_t>(prefix);
-    if (gateway) i.gateway = gateway;
-    return i;
-}
-Config net(std::vector<wc::Interface> list) {
-    Config c;
-    c.network.interfaces = std::move(list);
-    return c;
-}
-std::string unit_for(const Config& c) {
-    TempDir d;
-    wc::NetworkdApplier{}.apply(d.sysroot(), c);
-    return slurp(d / "etc/systemd/network/10-eth0.network");
-}
-}  // namespace
-
-TEST(Networkd, RendersStaticMacAndDhcp) {
-    const auto s = unit_for(net({eth("eth0", false, "192.168.1.10", 24, "192.168.1.1")}));
-    for (const char* x :
-         {"Name=eth0", "Address=192.168.1.10/24", "Gateway=192.168.1.1", "RequiredForOnline=yes"})
-        EXPECT_TRUE(has(s, x)) << x;
-    auto i = eth("eth0", true);
-    i.mac_address = "AA:BB:CC:DD:EE:FF";
-    const auto m = unit_for(net({i}));
-    EXPECT_TRUE(has(m, "MACAddress=AA:BB:CC:DD:EE:FF"));
-    EXPECT_TRUE(has(m, "DHCP=ipv4"));
-}
-TEST(Networkd, Validation) {
-    const wc::NetworkdApplier a;
-    auto bad_mac = eth("eth0", true);
-    bad_mac.mac_address = "not-a-mac";
-    EXPECT_TRUE(has(why(a, net({bad_mac})), "invalid MAC address"));
-    EXPECT_TRUE(
-        has(why(a, net({eth("eth0", false, "192.168.1.10", 24, "10.0.0.1")})), "not in subnet"));
-    EXPECT_TRUE(has(why(a, net({eth("eth0", false, "192.168.1.10", 24),
-                                eth("eth1", false, "192.168.1.10", 24)})),
-                    "duplicate IP"));
-    EXPECT_TRUE(has(why(a, net({eth("eth0", false, "192.168.1.10", 33)})), "> 32"));
-    EXPECT_TRUE(has(why(a, net({eth("eth0", false, "fd00::10", 129)})), "> 128"));
-    EXPECT_TRUE(valid(a, net({eth("eth0", false, "fd00:1:2:3::10", 64, "fd00:1:2:3::1")})));
-    EXPECT_TRUE(valid(a, net({eth("eth0", false, "10.0.0.1", 8, "10.255.255.254")})));
-    EXPECT_FALSE(valid(a, net({eth("eth0", false, "192.168.1.10", 24, "192.168.2.1")})));
-    EXPECT_TRUE(valid(a, net({eth("eth0", false, "fd00::1", 64, "fd00::fffe")})));
-    EXPECT_FALSE(valid(a, net({eth("eth0", false, "fd00::1", 64, "fd01::1")})));
-    Config dns;
-    dns.network.dns_servers = {"not-an-ip"};
-    EXPECT_FALSE(valid(a, dns));
-}
-TEST(Networkd, StaticIsProvisionalAndRollsBack) {
-    TempDir d;
-    const wc::NetworkdApplier a;
-    auto c = net({eth("eth0", false, "192.168.1.10", 24, "192.168.1.1")});
-    c.network.confirm_window_secs = 30;
-    const auto outcome = a.apply(d.sysroot(), c);
-    EXPECT_TRUE(outcome.provisional);
-    EXPECT_EQ(outcome.confirm_window_secs, 30u);
-    const auto file = d / "etc/systemd/network/10-eth0.network";
-    EXPECT_TRUE(wc::fs::exists(file));
-    a.rollback(d.sysroot());
-    EXPECT_FALSE(wc::fs::exists(file));
-}
-TEST(Networkd, DhcpIsCommittedAndWritesDns) {
-    TempDir d;
-    auto c = net({eth("eth0", true)});
-    c.network.dns_servers = {"1.1.1.1", "2606:4700:4700::1111"};
-    EXPECT_FALSE(wc::NetworkdApplier{}.apply(d.sysroot(), c).provisional);
-    const auto dns = slurp(d / "etc/systemd/resolved.conf.d/webconfig.conf");
-    EXPECT_TRUE(has(dns, "[Resolve]"));
-    EXPECT_TRUE(has(dns, "DNS=1.1.1.1 2606:4700:4700::1111"));
-}
-
 // ---- serial
 namespace {
 wc::SerialPort port(const std::string& device, std::uint32_t baud, const std::string& owner,
@@ -535,43 +342,6 @@ TEST(Time, NtpDropInWrittenAndRemoved) {
     c.system.ntp_servers.clear();
     a.apply(d.sysroot(), c);
     EXPECT_FALSE(wc::fs::exists(path));
-}
-
-// ---- Wi-Fi
-TEST(Wifi, Render) {
-    const auto out = wc::render_wpa_supplicant(
-        {{"Home", "passphrase-8", 5, false}, {"Secret", "passphrase-8", 10, true}});
-    EXPECT_LT(out.find("ssid=\"Secret\""), out.find("ssid=\"Home\""));
-    EXPECT_TRUE(has(out, "priority=10") && has(out, "scan_ssid=1") &&
-                has(out, "psk=\"passphrase-8\""));
-    const auto open = wc::render_wpa_supplicant({{"OpenNet", std::nullopt, 1, false}});
-    EXPECT_TRUE(has(open, "key_mgmt=NONE"));
-    EXPECT_FALSE(has(open, "psk="));
-    const std::string hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    const auto raw = wc::render_wpa_supplicant({{"Hex", hex, 1, false}});
-    EXPECT_TRUE(has(raw, "psk=" + hex));
-    EXPECT_FALSE(has(raw, "psk=\"" + hex + "\""));
-}
-TEST(Wifi, ValidationApplyAndRollback) {
-    const wc::WifiApplier a;
-    Config c;
-    c.network.wifi = {{"", "passphrase-8", 1, false}};
-    EXPECT_FALSE(valid(a, c));
-    c.network.wifi = {{"Short", "short", 1, false}};
-    EXPECT_FALSE(valid(a, c));
-    c = {};
-    c.network.regulatory_domain = "USA";
-    EXPECT_FALSE(valid(a, c));
-    c.network.regulatory_domain = "DE";
-    EXPECT_TRUE(valid(a, c));
-    TempDir d;
-    c = {};
-    c.network.wifi = {{"Home", "passphrase-8", 1, false}};
-    a.apply(d.sysroot(), c);
-    const auto file = d / "etc/wpa_supplicant/wpa_supplicant.conf";
-    EXPECT_TRUE(has(slurp(file), "ssid=\"Home\""));
-    a.rollback(d.sysroot());
-    EXPECT_FALSE(wc::fs::exists(file));
 }
 
 // ---- WireGuard

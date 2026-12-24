@@ -60,11 +60,10 @@ const std::vector<Route>& routes() {
         {"PUT", "/system/users/:/role", a::system_::set_role},
         {"PUT", "/system/users/:/password", a::system_::change_password},
         {"GET", "/network", a::network::get},
-        {"PUT", "/network", a::network::put},
-        {"POST", "/network/apply", a::network::apply},
-        {"POST", "/network/confirm", a::network::confirm},
-        {"POST", "/network/rollback", a::network::rollback},
-        {"GET", "/network/scan", a::network::scan},
+        {"GET", "/settings", a::settings::get},
+        {"PUT", "/settings", a::settings::put},
+        {"GET", "/settings/pending", a::settings::pending},
+        {"POST", "/settings/confirm", a::settings::confirm},
         {"POST", "/network/connectivity-test", a::network::connectivity_test},
         {"GET", "/services", a::services::list},
         {"GET", "/services/health", a::services::health_strip},
@@ -118,7 +117,6 @@ const std::vector<Route>& routes() {
         {"GET", "/security/wireguard/pubkey", a::security::wg_pubkey},
         {"POST", "/security/csr", a::security::generate_csr},
         {"POST", "/security/tls", a::security::upload_tls_identity, 64 * 1024},
-        {"GET", "/security/exposure", a::security::exposure},
         {"GET", "/security/trust", a::security::trust},
         {"GET", "/security/certs", a::security::certs},
         {"POST", "/security/certs", a::security::upload_cert, 64 * 1024},
@@ -373,6 +371,11 @@ Response guarded(F&& f) {
             default:
                 return error_response(400, e.what());
         }
+    } catch (const SettingsError& e) {
+        Json fields = Json::array();
+        for (const auto& x : e.fields) fields.push_back({{"path", x.path}, {"message", x.message}});
+        spdlog::info("settings refused: {}", e.what());
+        return json_response({{"error", e.what()}, {"fields", fields}}, e.status);
     } catch (const SystemdError& e) {
         return error_response(422, e.what());
     } catch (const wc::IstateError& e) {
@@ -550,11 +553,8 @@ void LoginThrottle::record_success(const std::string& username) {
     attempts_.erase(username);
 }
 
-Engine::Engine(wc::ConfigStore s, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals,
-               const wc::WifiRadio& radio)
-    : store(std::move(s)),
-      sysroot(std::move(root)),
-      appliers_(wc::all_appliers(peripherals, radio)) {}
+Engine::Engine(wc::ConfigStore s, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals)
+    : store(std::move(s)), sysroot(std::move(root)), appliers_(wc::all_appliers(peripherals)) {}
 
 const wc::Applier* Engine::find(const std::string& id) const {
     for (const auto& a : appliers_)
@@ -628,8 +628,7 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     state->manifest = load_manifest(root);
     wc::ConfigStore store(root, state->schema,
                           state->manifest.config_defaults.value_or(wc::Config{}));
-    state->engine = std::make_unique<Engine>(std::move(store), root, state->manifest.peripherals,
-                                             state->manifest.wifi_radio);
+    state->engine = std::make_unique<Engine>(std::move(store), root, state->manifest.peripherals);
     state->users_path = dir / "config.db";
     const char* code_file = std::getenv("WEBCONFIG_SETUP_CODE_FILE");
     state->setup_code = std::make_unique<SetupCode>(
@@ -651,11 +650,26 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
         spdlog::error("cannot write a new setup code: {}", e.what());
     }
     state->audit = std::make_unique<wc::AuditLog>(dir / "config.db", 256 * 1024);
+    try {
+        // Older versions kept network and system settings here and applied them
+        // themselves. istate has its own; overwriting them with these could cut
+        // the device off, so they are dropped, not imported.
+        const auto moved = state->engine->store.drop_moved();
+        std::string names;
+        for (const auto& m : moved) names += (names.empty() ? "" : " ") + m;
+        if (!moved.empty()) {
+            spdlog::warn("removed settings that the device service holds now: {}", names);
+            state->audit->append({now_iso(), "webconfigd", "upgrade.settings_removed", names});
+        }
+    } catch (const std::exception& e) {
+        spdlog::error("cannot remove settings of an older version: {}", e.what());
+    }
     state->update_backend = make_update_backend(root);
     state->systemd = make_systemd(root);
     const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
     state->istate = std::make_unique<wc::IstateClient>(
         socket ? std::string(socket) : root.join(wc::kIstateSocket).string());
+    state->settings = std::make_unique<Settings>(*state->istate);
     return state;
 }
 

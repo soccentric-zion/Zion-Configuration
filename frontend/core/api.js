@@ -32,6 +32,7 @@ async function request(method, url, body, isForm, extraHeaders) {
     const error = new Error(msg);
     error.status = res.status;
     error.code = data && data.error_code;
+    error.fields = data && data.fields; // [{ path, message }] for refused settings
     throw error;
   }
   if (method !== 'GET' && method !== 'HEAD') {

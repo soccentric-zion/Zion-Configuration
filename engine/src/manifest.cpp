@@ -1,10 +1,8 @@
 #include "wc/manifest.h"
 
 #include <array>
-#include <cerrno>
-#include <cstdlib>
 
-#include <yaml-cpp/yaml.h>
+#include "wc/yaml.h"
 
 namespace wc {
 
@@ -13,50 +11,6 @@ namespace {
 constexpr std::array<const char*, 12> kKinds = {"serial", "can",     "gpio",    "i2c",
                                                 "spi",    "mcu",     "fpga",    "pru",
                                                 "camera", "display", "thermal", "net"};
-
-// YAML core-schema scalar resolution; quoted scalars stay strings.
-Json yaml_scalar(const YAML::Node& n) {
-    const std::string s = n.Scalar();
-    if (n.Tag() == "!") return s;
-    if (s.empty() || s == "~" || s == "null" || s == "Null" || s == "NULL") return nullptr;
-    if (s == "true" || s == "True" || s == "TRUE") return true;
-    if (s == "false" || s == "False" || s == "FALSE") return false;
-    char* end = nullptr;
-    errno = 0;
-    const bool hex = s.rfind("0x", 0) == 0;
-    const long long i = std::strtoll(s.c_str(), &end, hex ? 16 : 10);
-    if (errno == 0 && end && *end == '\0') {
-        if (i >= 0) return static_cast<std::uint64_t>(i);
-        return static_cast<std::int64_t>(i);
-    }
-    if (s.find_first_not_of("0123456789+-.eE") == std::string::npos &&
-        s.find_first_of("0123456789") != std::string::npos) {
-        errno = 0;
-        const double d = std::strtod(s.c_str(), &end);
-        if (errno == 0 && end && *end == '\0') return d;
-    }
-    return s;
-}
-
-Json yaml_to_json(const YAML::Node& n, int depth) {
-    if (depth > 64) throw ManifestError("manifest YAML parse error: nesting too deep");
-    switch (n.Type()) {
-        case YAML::NodeType::Map: {
-            Json o = Json::object();
-            for (const auto& kv : n) o[kv.first.Scalar()] = yaml_to_json(kv.second, depth + 1);
-            return o;
-        }
-        case YAML::NodeType::Sequence: {
-            Json a = Json::array();
-            for (const auto& e : n) a.push_back(yaml_to_json(e, depth + 1));
-            return a;
-        }
-        case YAML::NodeType::Scalar:
-            return yaml_scalar(n);
-        default:
-            return nullptr;
-    }
-}
 
 std::string read_manifest(const fs::path& path) {
     if (!fs::exists(path)) throw ManifestError("manifest not found at " + path.string());
@@ -107,16 +61,6 @@ void from_json(const Json& j, DashboardTile& v) {
     field(j, "metrics", v.metrics);
     field(j, "render", v.render);
 }
-void to_json(Json& j, const WifiRadio& v) {
-    j = {{"interface", v.interface}, {"hw_mode", v.hw_mode}, {"channel", v.channel}};
-}
-void from_json(const Json& j, WifiRadio& v) {
-    expect_object(j);
-    const WifiRadio d;
-    field(j, "interface", v.interface, d.interface);
-    field(j, "hw_mode", v.hw_mode, d.hw_mode);
-    field(j, "channel", v.channel, d.channel);
-}
 void to_json(Json& j, const BoardManifest& v) {
     j = {{"platform", v.platform},
          {"model", v.model},
@@ -128,8 +72,7 @@ void to_json(Json& j, const BoardManifest& v) {
          {"has_tpm", v.has_tpm},
          {"secure_boot", v.secure_boot},
          {"config_defaults", encode(v.config_defaults)},
-         {"default_alert_rules", encode(v.default_alert_rules)},
-         {"wifi_radio", v.wifi_radio}};
+         {"default_alert_rules", encode(v.default_alert_rules)}};
 }
 void from_json(const Json& j, BoardManifest& v) {
     expect_object(j);
@@ -144,14 +87,11 @@ void from_json(const Json& j, BoardManifest& v) {
     field(j, "secure_boot", v.secure_boot);
     field(j, "config_defaults", v.config_defaults);
     field(j, "default_alert_rules", v.default_alert_rules);
-    field(j, "wifi_radio", v.wifi_radio);
 }
 
 BoardManifest BoardManifest::from_yaml(const std::string& raw) {
     try {
-        return parse_as<BoardManifest>(yaml_to_json(YAML::Load(raw), 0));
-    } catch (const YAML::Exception& e) {
-        throw ManifestError(std::string("manifest YAML parse error: ") + e.what());
+        return parse_as<BoardManifest>(yaml_to_json(raw));
     } catch (const JsonError& e) {
         throw ManifestError(std::string("manifest YAML parse error: ") + e.what());
     }

@@ -116,17 +116,31 @@ TEST(IoParsers, I2cSpiGpio) {
     EXPECT_FALSE(io::parse_gpio_device(""));
 }
 
-TEST(Network, FindsWirelessInterface) {
-    namespace net = wcd::api::network;
-    test::TempDir a, b, c;
-    wc::make_dirs(a / "sys/class/net/eth0");
-    wc::make_dirs(a / "sys/class/net/wlan0/wireless");
-    wc::make_dirs(a / "sys/class/net/lo");
-    EXPECT_EQ(net::first_wireless_iface(a.sysroot()), "wlan0");
-    wc::make_dirs(b / "sys/class/net/wlp3s0/phy80211");
-    EXPECT_EQ(net::first_wireless_iface(b.sysroot()), "wlp3s0");
-    wc::make_dirs(c / "sys/class/net/eth0");
-    EXPECT_FALSE(net::first_wireless_iface(c.sysroot()));
+TEST(Network, LiveStateTellsWirelessAndPhysicalLinks) {
+    test::TempDir d;
+    wc::make_dirs(d / "sys/class/net/end0/device");
+    wc::make_dirs(d / "sys/class/net/wlan0/device");
+    wc::make_dirs(d / "sys/class/net/wlan0/phy80211");
+    wc::make_dirs(d / "sys/class/net/eth-vlan10");
+    wc::make_dirs(d / "sys/class/net/lo");
+    test::put(d / "sys/class/net/end0/operstate", "up\n");
+    std::map<std::string, wc::Json> live;
+    for (const auto& i : wcd::api::network::enumerate_live(d.sysroot())) live[i["name"]] = i;
+    ASSERT_EQ(live.size(), 3u);
+    EXPECT_EQ(live["end0"]["operstate"], "up");
+    EXPECT_EQ(live["end0"]["wireless"], false);
+    EXPECT_EQ(live["end0"]["physical"], true);
+    EXPECT_EQ(live["wlan0"]["wireless"], true);
+    EXPECT_EQ(live["eth-vlan10"]["physical"], false);
+}
+
+TEST(Network, DefaultGatewayFromTheRouteTable) {
+    const std::string head = "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU\n";
+    const std::string subnet = "end0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n";
+    const std::string route = "end0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n";
+    EXPECT_EQ(wcd::api::network::parse_default_gateway(head + subnet + route), "192.168.1.1");
+    EXPECT_FALSE(wcd::api::network::parse_default_gateway(head + subnet));
+    EXPECT_FALSE(wcd::api::network::parse_default_gateway(""));
 }
 
 TEST(Time, NowIsoIsRfc3339Utc) {

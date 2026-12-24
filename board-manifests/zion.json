@@ -125,11 +125,6 @@
       "caps": { "ap": true }
     }
   ],
-  "wifi_radio": {
-    "interface": "wlan0",
-    "hw_mode": "g",
-    "channel": 7
-  },
   "dashboard_tiles": [
     { "id": "cpu", "title": "CPU utilization", "metrics": ["cpu.util"], "render": "sparkline" },
     { "id": "thermal", "title": "Thermal / throttle", "metrics": ["thermal.temp", "temp.throttled"], "render": "state" },

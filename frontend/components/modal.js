@@ -113,19 +113,20 @@ export function promptDialog({ title = 'Enter a value', label, placeholder, type
 }
 
 /**
- * formDialog({ title, fields: [{ key, label, type, placeholder, options, help, required }], confirmLabel })
+ * formDialog({ title, fields: [{ key, label, type, value, placeholder, options, help, required }], confirmLabel, error })
  * -> Promise<Record<string,string>|null>. Multi-field variant of promptDialog,
  * used where a native prompt() chain would otherwise be needed (e.g. add user).
  * Each field is rendered via the shared Field() component, so `type` may be
  * 'text' | 'password' | 'number' | 'email' | 'textarea' | 'select' (with
  * `options: [{ value, label }]`) — the same set every other form uses.
  */
-export function formDialog({ title = 'New', fields = [], confirmLabel = 'Create' } = {}) {
+export function formDialog({ title = 'New', fields = [], confirmLabel = 'Create', error } = {}) {
   return new Promise((resolve) => {
-    const fields2 = fields.map(f => ({ key: f.key, field: Field({ label: f.label, type: f.type, placeholder: f.placeholder, options: f.options, help: f.help, required: f.required }) }));
+    const fields2 = fields.map(f => ({ key: f.key, field: Field({ label: f.label, type: f.type, value: f.value, placeholder: f.placeholder, options: f.options, help: f.help, required: f.required }) }));
     let modal;
     const finish = (v) => { modal.close(); resolve(v); };
-    const body = el('div', { class: 'stack' }, ...fields2.map(f => f.field.wrap));
+    const body = el('div', { class: 'stack' }, ...fields2.map(f => f.field.wrap),
+      error ? el('p', { class: 'field-error', role: 'alert' }, error) : null);
     modal = openModal({
       title,
       body,

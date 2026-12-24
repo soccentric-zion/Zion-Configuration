@@ -51,6 +51,7 @@ export function createAuthController({ authScreen, appShell, topbar, onRender })
         } catch (_) {
             Store.setManifest(null); // unknown board: show every page
         }
+        if (Store.role === 'admin') Store.resumeConfirm();
         onRender();
     }
 
@@ -71,6 +72,7 @@ export function createAuthController({ authScreen, appShell, topbar, onRender })
 
     async function logout() {
         try { await api.post('/api/v1/auth/logout', {}); } catch (_) { /* best-effort */ }
+        Store.hideConfirm();
         Store.setAuth(null, null);
         showLogin();
     }

@@ -1,5 +1,6 @@
 #include "wc/store.h"
 
+#include <algorithm>
 #include <system_error>
 
 #include "wc/log.h"
@@ -115,6 +116,13 @@ ConfigFile ConfigStore::load() const {
     });
 }
 
+void ConfigStore::check(const ConfigFile& file) const {
+    guarded([&] {
+        schema_.validate(file.config);
+        return 0;
+    });
+}
+
 void ConfigStore::commit(const ConfigFile& file) const {
     guarded([&] {
         schema_.validate(file.config);
@@ -140,6 +148,39 @@ std::optional<ConfigFile> ConfigStore::load_backup() const {
         sql::Connection conn(file_path());
         conn.exec(kInit);
         return read_row(conn, "config_state_backup");
+    });
+}
+
+std::vector<std::string> ConfigStore::drop_moved() const {
+    return guarded([&] {
+        std::vector<std::string> moved;
+        if (!fs::exists(file_path())) return moved;
+        sql::Connection conn(file_path());
+        conn.exec(kInit);
+        conn.exec("PRAGMA secure_delete = ON;");  // passwords must not stay on disk
+        sql::Transaction tx(conn);
+        for (const std::string table : {"config_state", "config_state_backup"}) {
+            Json raw;
+            {
+                auto st = conn.prepare("SELECT config_json FROM " + table + " WHERE id = 1");
+                if (!st.step()) continue;
+                raw = parse_json(st.text(0));
+            }
+            const auto found = moved_to_istate(raw);
+            if (found.empty()) continue;
+            for (const auto& path : found) {
+                const Json::json_pointer p(path);
+                raw[p.parent_pointer()].erase(p.back());
+                if (std::find(moved.begin(), moved.end(), path) == moved.end())
+                    moved.push_back(path);
+            }
+            conn.prepare("UPDATE " + table + " SET config_json = ?1 WHERE id = 1")
+                .bind(1, raw.dump())
+                .run();
+        }
+        tx.commit();
+        if (!moved.empty()) conn.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+        return moved;
     });
 }
 

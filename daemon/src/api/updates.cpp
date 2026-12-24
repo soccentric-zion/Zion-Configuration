@@ -72,15 +72,6 @@ Json member_or_null(const Json& j, const char* key) {
 
 void redact_secrets(wc::Config& cfg, const wc::Schema& schema) {
     const std::string redacted = "[redacted]";
-    for (auto& w : cfg.network.wifi)
-        if (w.psk) w.psk = redacted;
-    if (!cfg.network.ap_mode.passphrase.empty()) cfg.network.ap_mode.passphrase = redacted;
-    if (cfg.network.cellular_5g.is_object()) {
-        for (const char* key : {"pin", "password"}) {
-            auto& obj = cfg.network.cellular_5g;
-            if (obj.contains(key) && !obj[key].is_null()) obj[key] = redacted;
-        }
-    }
     if (cfg.services.mqtt.password) cfg.services.mqtt.password = redacted;
     if (!cfg.monitoring.telemetry.password.empty()) cfg.monitoring.telemetry.password = redacted;
     for (const auto& [stem, d] : schema.descriptors()) {
@@ -240,6 +231,7 @@ Response backup(Ctx& c) {
     redact_secrets(cfg, c.app.schema);
     return json_response({{"schema_version", wc::kConfigSchemaVersion},
                           {"config", Json(cfg)},
+                          {"device", c.app.settings->view()},
                           {"secrets_included", false}});
 }
 
@@ -249,8 +241,9 @@ Response backup_encrypted(Ctx& c) {
     if (passphrase.size() < 8)
         throw ApiError::bad_request("passphrase must be at least 8 characters");
     const auto cfg = c.engine().load();
-    const std::string payload =
-        dump({{"schema_version", wc::kConfigSchemaVersion}, {"config", Json(cfg)}});
+    const std::string payload = dump({{"schema_version", wc::kConfigSchemaVersion},
+                                      {"config", Json(cfg)},
+                                      {"device", c.app.settings->with_secrets()}});
     wc::EncryptedBackup env;
     try {
         env = wc::encrypt_backup(payload, passphrase);
@@ -266,7 +259,7 @@ Response backup_encrypted(Ctx& c) {
 Response restore(Ctx& c) {
     const Json req = c.body_json();
     c.require_admin("updates.restore");
-    wc::ConfigFile file;
+    Json content = req;
     if (req.is_object() && req.contains("encrypted")) {
         if (!req.contains("passphrase") || !req["passphrase"].is_string())
             throw ApiError::bad_request("passphrase required to restore an encrypted backup");
@@ -278,23 +271,37 @@ Response restore(Ctx& c) {
             throw ApiError::bad_request(e.what());
         }
         try {
-            file = wc::parse_as<wc::ConfigFile>(wc::parse_json(plaintext));
+            content = wc::parse_json(plaintext);
         } catch (const wc::JsonError& e) {
             throw ApiError::bad_request(std::string("decrypted backup is not valid: ") + e.what());
         }
-    } else {
-        try {
-            file = wc::parse_as<wc::ConfigFile>(req);
-        } catch (const wc::JsonError& e) {
-            throw ApiError::bad_request(e.what());
-        }
+    }
+    wc::ConfigFile file;
+    try {
+        file = wc::parse_as<wc::ConfigFile>(content);
+    } catch (const wc::JsonError& e) {
+        throw ApiError::bad_request(e.what());
     }
     if (file.schema_version > wc::kConfigSchemaVersion)
         throw ApiError::conflict("backup schema_version " + std::to_string(file.schema_version) +
                                  " > engine " + std::to_string(wc::kConfigSchemaVersion));
+    c.engine().store.check(file);
+    // The device settings go first: istate may refuse them, and then nothing
+    // has changed yet.
+    std::vector<std::string> skipped;
+    std::optional<PendingChange> change;
+    if (content.contains("device") && !content["device"].empty())
+        change = c.app.settings->restore(content["device"], c.user, skipped);
     c.engine().store.commit(file);
-    c.audit("updates.restore");
-    return json_response({{"restored", true}});
+    c.audit("updates.restore", change ? "needs confirmation" : "");
+    return json_response(
+        {{"restored", true},
+         {"pending", pending_json(change)},
+         // Entries whose key is not in the backup.
+         {"skipped", skipped},
+         // Settings of an older version, which are not applied.
+         {"ignored", content.contains("config") ? wc::moved_to_istate(content["config"])
+                                                : std::vector<std::string>{}}});
 }
 
 Response diagnostics(Ctx& c) {

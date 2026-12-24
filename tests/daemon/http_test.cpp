@@ -25,13 +25,6 @@ Json system_with(Json time) {
     return j;
 }
 
-Json static_network() {
-    return wc::parse_json(R"({"interfaces":[{"name":"eth0","enabled":true,"dhcp":false,
-        "address":"192.168.1.50","prefix":24}],"wifi":[],"dns_servers":[],
-        "confirm_window_secs":90,"ap_mode":{"enabled":false,"trigger":"no-config",
-        "ssid":"unused","passphrase":"unused123"}})");
-}
-
 wc::Schema demo_schema(const std::string& fields) {
     test::TempDir d;
     test::put(d / "app-demo.schema.json",
@@ -326,8 +319,7 @@ TEST(System, TimeSourceValidation) {
 
 TEST(Engine, ConfirmWindowExpiresOrIsConsumed) {
     test::TempDir dir;
-    wcd::Engine engine(wc::ConfigStore(dir.sysroot(), wc::Schema::permissive()), dir.sysroot(), {},
-                       wc::WifiRadio{});
+    wcd::Engine engine(wc::ConfigStore(dir.sysroot(), wc::Schema::permissive()), dir.sysroot(), {});
     engine.set_pending({"networkd", 0, std::chrono::steady_clock::now()});
     EXPECT_TRUE(engine.tick_confirm());
     EXPECT_FALSE(engine.tick_confirm());
@@ -367,80 +359,6 @@ TEST(Apps, SecretFieldNeverInBackupOrDiagnostics) {
     const auto diag = h.send("GET", "/api/v1/updates/diagnostics", admin);
     ASSERT_EQ(diag.status, 200);
     EXPECT_FALSE(has(diag.body, secret));
-}
-
-TEST(Network, CellularPlaceholderIsKeptAndRedacted) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    const std::string pin = "planted-sim-pin-1234";
-    const Json body = {
-        {"interfaces", Json::array()},
-        {"wifi", Json::array()},
-        {"dns_servers", Json::array()},
-        {"confirm_window_secs", 90},
-        {"cellular_5g", {{"enabled", true}, {"modem", "/dev/cdc-wdm0"}, {"pin", pin}}}};
-    const auto put = h.send("PUT", "/api/v1/network", admin, body);
-    ASSERT_EQ(put.status, 200) << put.body;
-    EXPECT_EQ(put.json()["cellular_5g"]["modem"], "/dev/cdc-wdm0");
-    EXPECT_EQ(put.json()["cellular_5g"]["pin"], pin);
-    const auto backup = h.send("GET", "/api/v1/updates/backup", admin);
-    EXPECT_FALSE(has(backup.body, pin));
-    EXPECT_EQ(backup.json()["config"]["network"]["cellular_5g"]["pin"], "[redacted]");
-}
-
-TEST(Network, ProvisionalStateSurfacesWhenLaterApplierFails) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    ASSERT_EQ(h.send("PUT", "/api/v1/network", admin, static_network()).status, 200);
-    wc::make_dirs(h.dir / "etc/nftables.d/webconfig.nft");  // a directory where a file goes
-    const auto r = h.send("POST", "/api/v1/network/apply", admin);
-    EXPECT_EQ(r.status, 409) << r.body;
-    EXPECT_TRUE(has(r.body, "rovisional")) << r.body;
-    EXPECT_TRUE(has(r.body, "confirm_window_secs")) << r.body;
-}
-
-TEST(Network, ApplyThenConfirmOrRollback) {
-    for (const bool confirm : {true, false}) {
-        Harness h;
-        const Client admin = h.boot_admin();
-        ASSERT_EQ(h.send("PUT", "/api/v1/network", admin, static_network()).status, 200);
-        const auto apply = h.send("POST", "/api/v1/network/apply", admin);
-        ASSERT_EQ(apply.status, 200) << apply.body;
-        EXPECT_EQ(apply.json()["provisional"], true);
-        const auto unit = h.dir / "etc/systemd/network/10-eth0.network";
-        EXPECT_TRUE(wc::fs::exists(unit));
-        const auto r =
-            h.send("POST", confirm ? "/api/v1/network/confirm" : "/api/v1/network/rollback", admin);
-        EXPECT_EQ(r.status, 200) << r.body;
-        if (confirm) {
-            EXPECT_EQ(r.json()["confirmed"], true);
-        }
-        EXPECT_EQ(wc::fs::exists(unit), confirm);
-    }
-}
-
-TEST(Network, ScanAndConnectivityTest) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    const auto scan = h.send("GET", "/api/v1/network/scan", admin);
-    ASSERT_EQ(scan.status, 200);
-    EXPECT_TRUE(scan.json().empty()) << scan.body;
-    auto test = h.send("POST", "/api/v1/network/connectivity-test", admin);
-    ASSERT_EQ(test.status, 200) << test.body;
-    Json v = test.json();
-    EXPECT_TRUE(v.contains("gateway"));
-    EXPECT_TRUE(v.contains("public"));
-    EXPECT_TRUE(has(v["dns"]["detail"], "no global DNS override configured"));
-    ASSERT_EQ(h.send("PUT", "/api/v1/network", admin,
-                     Json{{"interfaces", Json::array()},
-                          {"wifi", Json::array()},
-                          {"dns_servers", {"9.9.9.9"}},
-                          {"confirm_window_secs", 90}})
-                  .status,
-              200);
-    v = h.send("POST", "/api/v1/network/connectivity-test", admin).json();
-    EXPECT_TRUE(has(v["dns"]["detail"], "9.9.9.9"));
-    EXPECT_TRUE(has(v["dns"]["detail"], "preference"));
 }
 
 TEST(System, PowerRootPasswordLastAdminAndGroups) {
@@ -684,7 +602,7 @@ TEST(Security, TlsIdentityReplacedAndMismatchRejected) {
               400);
 }
 
-TEST(Security, PutApplyExposure) {
+TEST(Security, PutAndApply) {
     Harness h;
     const Client admin = h.boot_admin();
     auto r =
@@ -697,9 +615,6 @@ TEST(Security, PutApplyExposure) {
     r = h.send("POST", "/api/v1/security/apply", admin);
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["applied"][0], "wireguard");
-    r = h.send("GET", "/api/v1/security/exposure", admin);
-    ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_TRUE(r.json().contains("per_interface"));
 }
 
 TEST(FactoryReset, WipesCertsAndAlertHistory) {

@@ -5,7 +5,7 @@ import { Card } from '../components/card.js';
 import { Field } from '../components/field.js';
 import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
-import { confirmDialog, promptDialog } from '../components/modal.js';
+import { confirmDialog, infoDialog, promptDialog } from '../components/modal.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
 
 function downloadJson(name, obj) {
@@ -63,7 +63,7 @@ export async function render(api, store) {
         onClick: async () => {
             const file = restoreFile.files && restoreFile.files[0];
             if (!file) { store.toast('Choose a backup file first', 'error'); return; }
-            if (!await confirmDialog({ title: 'Restore config?', description: 'This overwrites the current configuration.', variant: 'destructive' })) return;
+            if (!await confirmDialog({ title: 'Restore config?', description: 'This overwrites the current configuration, including the network settings. If they change, confirm them afterwards or they revert.', variant: 'destructive' })) return;
             try {
                 const parsed = JSON.parse(await file.text());
                 let body = parsed;
@@ -77,8 +77,13 @@ export async function render(api, store) {
                     if (!passphrase) { store.toast('Cancelled', 'info'); return; }
                     body = { ...parsed, passphrase };
                 }
-                await api.post('/api/v1/updates/restore', body);
+                const result = await api.post('/api/v1/updates/restore', body);
+                if (result.pending) store.showConfirm(result.pending);
                 store.toast('Config restored', 'success');
+                const notes = [];
+                if (result.skipped.length) notes.push(`Not restored, because the backup does not contain the key: ${result.skipped.join(', ')}. Add them again by hand.`);
+                if (result.ignored.length) notes.push(`This backup comes from an older version. Its device settings were not applied: ${result.ignored.join(', ')}. Check the network and system pages.`);
+                if (notes.length) await infoDialog({ title: 'Restored with exceptions', body: el('div', { class: 'stack' }, ...notes.map(n => el('p', {}, n))) });
             } catch (e) { store.toast(e.message, 'error'); }
         },
     }, 'Restore');

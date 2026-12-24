@@ -72,16 +72,18 @@ WC_HANDLER(delete_user);
 WC_HANDLER(set_role);
 WC_HANDLER(change_password);
 }  // namespace system_
-namespace network {
+namespace settings {
 WC_HANDLER(get);
 WC_HANDLER(put);
-WC_HANDLER(apply);
+WC_HANDLER(pending);
 WC_HANDLER(confirm);
-WC_HANDLER(rollback);
-WC_HANDLER(scan);
+}  // namespace settings
+namespace network {
+WC_HANDLER(get);
 WC_HANDLER(connectivity_test);
 Json enumerate_live(const wc::Sysroot& root);
-std::optional<std::string> first_wireless_iface(const wc::Sysroot& root);
+// The IPv4 default gateway in the text of /proc/net/route.
+std::optional<std::string> parse_default_gateway(const std::string& route_table);
 }  // namespace network
 namespace services {
 WC_HANDLER(list);
@@ -148,7 +150,6 @@ WC_HANDLER(apply);
 WC_HANDLER(wg_pubkey);
 WC_HANDLER(generate_csr);
 WC_HANDLER(upload_tls_identity);
-WC_HANDLER(exposure);
 WC_HANDLER(trust);
 WC_HANDLER(certs);
 WC_HANDLER(upload_cert);

@@ -64,124 +64,6 @@ void from_json(const Json& j, SystemConfig& v) {
     field(j, "ntp_servers", v.ntp_servers, d.ntp_servers);
 }
 
-void to_json(Json& j, const OpenPort& v) {
-    j = Json::object();
-    j["port"] = encode(v.port);
-    j["protocol"] = encode(v.protocol);
-}
-void from_json(const Json& j, OpenPort& v) {
-    expect_object(j);
-    const OpenPort d{};  // value of an absent section
-    required(j, "port", v.port);
-    required(j, "protocol", v.protocol);
-}
-
-void to_json(Json& j, const Interface& v) {
-    j = Json::object();
-    j["name"] = encode(v.name);
-    j["mac_address"] = encode(v.mac_address);
-    j["enabled"] = encode(v.enabled);
-    j["dhcp"] = encode(v.dhcp);
-    j["address"] = encode(v.address);
-    j["prefix"] = encode(v.prefix);
-    j["gateway"] = encode(v.gateway);
-    j["mtu"] = encode(v.mtu);
-    j["dns"] = encode(v.dns);
-    j["open_services"] = encode(v.open_services);
-    j["open_ports"] = encode(v.open_ports);
-}
-void from_json(const Json& j, Interface& v) {
-    expect_object(j);
-    const Interface d{};  // value of an absent section
-    required(j, "name", v.name);
-    field(j, "mac_address", v.mac_address, d.mac_address);
-    field(j, "enabled", v.enabled, d.enabled);
-    field(j, "dhcp", v.dhcp, true);
-    field(j, "address", v.address, d.address);
-    field(j, "prefix", v.prefix, d.prefix);
-    field(j, "gateway", v.gateway, d.gateway);
-    field(j, "mtu", v.mtu, d.mtu);
-    field(j, "dns", v.dns, d.dns);
-    field(j, "open_services", v.open_services, d.open_services);
-    field(j, "open_ports", v.open_ports, d.open_ports);
-}
-
-void to_json(Json& j, const WifiNetwork& v) {
-    j = Json::object();
-    j["ssid"] = encode(v.ssid);
-    j["psk"] = encode(v.psk);
-    j["priority"] = encode(v.priority);
-    j["hidden"] = encode(v.hidden);
-}
-void from_json(const Json& j, WifiNetwork& v) {
-    expect_object(j);
-    const WifiNetwork d{};  // value of an absent section
-    required(j, "ssid", v.ssid);
-    field(j, "psk", v.psk, d.psk);
-    field(j, "priority", v.priority, d.priority);
-    field(j, "hidden", v.hidden, d.hidden);
-}
-
-void to_json(Json& j, const FirewallConfig& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["default_open"] = encode(v.default_open);
-    j["default_open_ports"] = encode(v.default_open_ports);
-}
-void from_json(const Json& j, FirewallConfig& v) {
-    expect_object(j);
-    const FirewallConfig d{};  // value of an absent section
-    field(j, "enabled", v.enabled, true);
-    field(j, "default_open", v.default_open, d.default_open);
-    field(j, "default_open_ports", v.default_open_ports, d.default_open_ports);
-}
-
-void to_json(Json& j, const ApMode& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["trigger"] = encode(v.trigger);
-    j["ssid"] = encode(v.ssid);
-    j["passphrase"] = encode(v.passphrase);
-}
-void from_json(const Json& j, ApMode& v) {
-    expect_object(j);
-    const ApMode d{};  // value of an absent section
-    field(j, "enabled", v.enabled, d.enabled);
-    field(j, "trigger", v.trigger, "no-config");
-    field(j, "ssid", v.ssid, "SOCCENTRIC-Setup");
-    field(j, "passphrase", v.passphrase, "change-me-now");
-}
-
-void to_json(Json& j, const NetworkConfig& v) {
-    j = Json::object();
-    j["interfaces"] = encode(v.interfaces);
-    j["wifi"] = encode(v.wifi);
-    j["regulatory_domain"] = encode(v.regulatory_domain);
-    j["dns_servers"] = encode(v.dns_servers);
-    j["firewall"] = encode(v.firewall);
-    j["confirm_window_secs"] = encode(v.confirm_window_secs);
-    j["ap_mode"] = encode(v.ap_mode);
-    j["vlan"] = encode(v.vlan);
-    j["bridges"] = encode(v.bridges);
-    j["cellular"] = encode(v.cellular);
-    j["cellular_5g"] = encode(v.cellular_5g);
-}
-void from_json(const Json& j, NetworkConfig& v) {
-    expect_object(j);
-    const NetworkConfig d{};  // value of an absent section
-    field(j, "interfaces", v.interfaces, d.interfaces);
-    field(j, "wifi", v.wifi, d.wifi);
-    field(j, "regulatory_domain", v.regulatory_domain, d.regulatory_domain);
-    field(j, "dns_servers", v.dns_servers, d.dns_servers);
-    field(j, "firewall", v.firewall, d.firewall);
-    field(j, "confirm_window_secs", v.confirm_window_secs, 90);
-    field(j, "ap_mode", v.ap_mode, d.ap_mode);
-    field(j, "vlan", v.vlan, d.vlan);
-    field(j, "bridges", v.bridges, d.bridges);
-    field(j, "cellular", v.cellular, d.cellular);
-    field(j, "cellular_5g", v.cellular_5g, Json(nullptr));
-}
-
 void to_json(Json& j, const MqttConfig& v) {
     j = Json::object();
     j["enabled"] = encode(v.enabled);
@@ -578,7 +460,6 @@ void from_json(const Json& j, IoConfig& v) {
 void to_json(Json& j, const Config& v) {
     j = Json::object();
     j["system"] = encode(v.system);
-    j["network"] = encode(v.network);
     j["services"] = encode(v.services);
     j["updates"] = encode(v.updates);
     j["monitoring"] = encode(v.monitoring);
@@ -592,7 +473,6 @@ void from_json(const Json& j, Config& v) {
     expect_object(j);
     const Config d{};  // value of an absent section
     field(j, "system", v.system, d.system);
-    field(j, "network", v.network, d.network);
     field(j, "services", v.services, d.services);
     field(j, "updates", v.updates, d.updates);
     field(j, "monitoring", v.monitoring, d.monitoring);
@@ -602,6 +482,13 @@ void from_json(const Json& j, Config& v) {
     field(j, "io", v.io, d.io);
     field(j, "app_settings", v.app_settings, Json::object());
     expect_object(v.app_settings);
+}
+
+std::vector<std::string> moved_to_istate(const Json& config) {
+    std::vector<std::string> out;
+    for (const char* path : {"/network"})
+        if (config.contains(Json::json_pointer(path))) out.push_back(path);
+    return out;
 }
 
 }  // namespace wc

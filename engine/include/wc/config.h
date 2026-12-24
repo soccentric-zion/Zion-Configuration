@@ -45,59 +45,6 @@ struct SystemConfig {
     std::vector<std::string> ntp_servers;
 };
 
-struct OpenPort {
-    std::uint16_t port = 0;
-    std::string protocol = "tcp";
-};
-
-struct Interface {
-    std::string name;
-    OptString mac_address;
-    bool enabled = false;
-    bool dhcp = false;
-    OptString address;
-    std::optional<std::uint8_t> prefix;
-    OptString gateway;
-    std::optional<std::uint32_t> mtu;
-    std::vector<std::string> dns;
-    std::vector<std::string> open_services;
-    std::vector<OpenPort> open_ports;
-};
-
-struct WifiNetwork {
-    std::string ssid;
-    OptString psk;
-    std::int32_t priority = 0;
-    bool hidden = false;
-};
-
-struct FirewallConfig {
-    bool enabled = true;
-    std::vector<std::string> default_open;
-    std::vector<OpenPort> default_open_ports;
-};
-
-struct ApMode {
-    bool enabled = false;
-    std::string trigger;
-    std::string ssid;
-    std::string passphrase;
-};
-
-struct NetworkConfig {
-    std::vector<Interface> interfaces;
-    std::vector<WifiNetwork> wifi;
-    OptString regulatory_domain;
-    std::vector<std::string> dns_servers;
-    FirewallConfig firewall;
-    std::uint64_t confirm_window_secs = 0;
-    ApMode ap_mode;
-    std::vector<Json> vlan;
-    std::vector<Json> bridges;
-    std::vector<Json> cellular;
-    Json cellular_5g = nullptr;
-};
-
 struct MqttConfig {
     bool enabled = false;
     OptString host;
@@ -277,7 +224,6 @@ struct IoConfig {
 
 struct Config {
     SystemConfig system;
-    NetworkConfig network;
     ServicesConfig services;
     UpdatesConfig updates;
     MonitoringConfig monitoring;
@@ -288,18 +234,16 @@ struct Config {
     Json app_settings = Json::object();
 };
 
+// Settings of older versions that the device service (istate) holds now, as
+// JSON pointers, as far as `config` contains them.
+std::vector<std::string> moved_to_istate(const Json& config);
+
 #define WC_JSON(T)                     \
     void to_json(Json& j, const T& v); \
     void from_json(const Json& j, T& v);
 WC_JSON(TimeConfig)
 WC_JSON(SshConfig)
 WC_JSON(SystemConfig)
-WC_JSON(OpenPort)
-WC_JSON(Interface)
-WC_JSON(WifiNetwork)
-WC_JSON(FirewallConfig)
-WC_JSON(ApMode)
-WC_JSON(NetworkConfig)
 WC_JSON(MqttConfig)
 WC_JSON(ServicesConfig)
 WC_JSON(OtaConfig)

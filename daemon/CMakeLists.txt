@@ -6,8 +6,8 @@ pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 
 # Everything except the Drogon transport, so tests can drive it directly.
 add_library(webconfig_app STATIC
-  src/app.cpp src/backends.cpp src/jobs.cpp src/setup_code.cpp src/tls.cpp
-  src/api/common.cpp src/api/system.cpp src/api/network.cpp src/api/services.cpp
+  src/app.cpp src/backends.cpp src/jobs.cpp src/settings.cpp src/setup_code.cpp src/tls.cpp
+  src/api/common.cpp src/api/system.cpp src/api/network.cpp src/api/settings.cpp src/api/services.cpp
   src/api/security.cpp src/api/updates.cpp src/api/io.cpp src/api/misc.cpp src/api/hq.cpp)
 target_include_directories(webconfig_app
   PUBLIC src

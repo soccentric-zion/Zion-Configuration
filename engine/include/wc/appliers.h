@@ -57,48 +57,6 @@ private:
     mutable std::optional<FileBackup> keys_;
 };
 
-class NetworkdApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("networkd")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::vector<FileBackup> backups_;
-};
-
-class FirewallApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("firewall")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::optional<FileBackup> backup_;
-};
-
-class WifiApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("wifi")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::optional<FileBackup> backup_;
-};
-
-class ApApplier : public Applier {
-public:
-    explicit ApApplier(WifiRadio radio) : radio_(std::move(radio)) {}
-    WC_APPLIER_OVERRIDES("ap")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    WifiRadio radio_;
-    mutable std::mutex mu_;
-    mutable std::vector<FileBackup> backups_;
-};
-
 class CanApplier : public Applier {
 public:
     WC_APPLIER_OVERRIDES("can")
@@ -154,24 +112,7 @@ private:
 
 #undef WC_APPLIER_OVERRIDES
 
-std::vector<std::unique_ptr<Applier>> all_appliers(const std::vector<Peripheral>& peripherals,
-                                                   const WifiRadio& radio);
-
-}  // namespace wc
-
-namespace wc {
-
-struct KnownService {
-    const char* id;
-    const char* label;
-    std::uint16_t port;
-    const char* protocol;
-};
-const std::vector<KnownService>& known_services();
-const KnownService* find_service(const std::string& id);
-
-std::string render_nftables(const Config& config);
-std::string render_wpa_supplicant(const std::vector<WifiNetwork>& networks);
+std::vector<std::unique_ptr<Applier>> all_appliers(const std::vector<Peripheral>& peripherals);
 
 }  // namespace wc
 

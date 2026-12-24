@@ -32,12 +32,6 @@ struct DashboardTile {
     std::string render;
 };
 
-struct WifiRadio {
-    std::string interface = "wlan0";
-    std::string hw_mode = "g";
-    std::uint8_t channel = 7;
-};
-
 struct BoardManifest {
     std::string platform;
     std::string model;
@@ -50,7 +44,6 @@ struct BoardManifest {
     bool secure_boot = false;
     std::optional<Config> config_defaults;
     std::vector<AlertRule> default_alert_rules;
-    WifiRadio wifi_radio;
 
     static BoardManifest from_yaml(const std::string& text);
     static BoardManifest load_yaml_path(const fs::path& path);
@@ -66,8 +59,6 @@ void to_json(Json& j, const Peripheral& v);
 void from_json(const Json& j, Peripheral& v);
 void to_json(Json& j, const DashboardTile& v);
 void from_json(const Json& j, DashboardTile& v);
-void to_json(Json& j, const WifiRadio& v);
-void from_json(const Json& j, WifiRadio& v);
 void to_json(Json& j, const BoardManifest& v);
 void from_json(const Json& j, BoardManifest& v);
 

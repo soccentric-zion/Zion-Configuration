@@ -110,18 +110,6 @@ Response upload_tls_identity(Ctx& c) {
     return json_response({{"ok", true}, {"restart_required", true}});
 }
 
-Response exposure(Ctx& c) {
-    const auto cfg = c.engine().load();
-    Json per_iface = Json::array();
-    for (const auto& iface : cfg.network.interfaces) {
-        if (!iface.enabled) continue;
-        const Json full = Json(iface);
-        per_iface.push_back(
-            {{"interface", iface.name}, {"open_services", full.at("open_services")}});
-    }
-    return json_response({{"ui_always_reachable", true}, {"per_interface", per_iface}});
-}
-
 Response trust(Ctx& c) {
     const auto& m = c.app.manifest;
     const auto path = c.root().share_dir() / "platform-status.json";

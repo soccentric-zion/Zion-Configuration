@@ -60,33 +60,6 @@ config_defaults:
       serial_getty_enabled: false
       authorized_keys: ''
     ntp_servers: []
-  network:
-    interfaces: []
-    wifi: []
-    regulatory_domain: null
-    dns_servers: []
-    firewall:
-      enabled: true
-      default_open: []
-      open_ports: []
-    confirm_window_secs: 90
-    ap_mode:
-      enabled: false
-      trigger: no-config
-      ssid: SOCCENTRIC-Setup
-      passphrase: change-me-now
-    vlan: []
-    bridges: []
-    cellular: []
-    cellular_5g:
-      enabled: false
-      modem: null
-      apn: null
-      pin: null
-      username: null
-      password: null
-      roaming: false
-      auto_connect: true
   services:
     mqtt:
       enabled: false

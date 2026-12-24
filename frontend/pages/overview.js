@@ -47,14 +47,10 @@ function BoardView(manifest, store) {
 }
 
 function interfacesTable(network) {
-    const configured = (network.config && network.config.interfaces) || [];
     const live = (network.live || []).filter(i => i.name !== 'lo');
     if (!live.length) return el('p', { class: 'not-reported' }, 'The device reported no network interfaces.');
     return Table({ columns: ['Interface', 'State', 'Addresses', 'MAC'], caption: 'Network interfaces' }, live.map((iface) => {
-        const config = configured.find(item => item.name === iface.name);
-        const addresses = (iface.addresses && iface.addresses.length)
-            ? iface.addresses
-            : (config && config.address ? [`${config.address}${config.prefix ? `/${config.prefix}` : ''}`] : []);
+        const addresses = iface.addresses || [];
         return [
             el('strong', {}, iface.name),
             Badge(iface.operstate || 'unknown', iface.operstate === 'up' ? 'success' : 'neutral'),
@@ -94,7 +90,7 @@ export async function render(api, store) {
         api.get('/api/v1/system'),
         api.get('/api/v1/system/info').catch(() => null),
         api.get('/api/v1/monitoring/vitals').catch(() => ({})),
-        api.get('/api/v1/network').catch(() => ({ live: [], config: {} })),
+        api.get('/api/v1/network').catch(() => ({ live: [] })),
         api.get('/api/v1/io/usb').catch(() => null),
         api.get('/api/v1/io/pci').catch(() => null),
     ]);

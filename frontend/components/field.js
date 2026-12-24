@@ -1,7 +1,7 @@
 import { el } from '../core/dom.js';
 
 /**
- * Field({ label, type, value, help, placeholder, required, id }) -> { wrap, get, set, input }
+ * Field({ label, type, value, help, placeholder, required, id }) -> { wrap, get, set, setError, input }
  * type: text | password | number | email | textarea | select
  * For type 'select', pass `options: [{ value, label }]`.
  */
@@ -25,16 +25,23 @@ export function Field(opts = {}) {
   const labelRow = label
     ? el('span', { class: 'field-label' }, label, required ? el('span', { class: 'error-text' }, ' *') : null)
     : null;
+  const error = el('span', { class: 'field-error', role: 'alert', hidden: true });
   const wrap = el('label', { class: 'field' },
     labelRow,
     input,
-    help ? el('span', { class: 'field-help' }, help) : null);
+    help ? el('span', { class: 'field-help' }, help) : null,
+    error);
 
   return {
     wrap,
     input,
     get: () => input.value,
     set: (v) => { input.value = v == null ? '' : String(v); },
+    setError: (message) => {
+      error.textContent = message || '';
+      error.hidden = !message;
+      if (message) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    },
   };
 }
 

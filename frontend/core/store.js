@@ -45,18 +45,24 @@ export const Store = {
   onContextChange(fn) { this._contextListeners.push(fn); },
   _emitContext() { for (const fn of this._contextListeners) fn(this.context()); },
 
-  showConfirm(secs) {
-    this.pendingConfirm = secs;
+  // A change that may cut the connection is on trial: the device takes it back
+  // by itself unless it is confirmed in time. `pending` is
+  // { change_id, seconds_left } from the API.
+  showConfirm(pending) {
+    this.hideConfirm();
+    this.pendingConfirm = pending;
     const banner = document.getElementById('confirm-banner');
     const span = document.getElementById('confirm-seconds');
+    const end = Date.now() + pending.seconds_left * 1000;
+    const left = () => Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    span.textContent = String(left());
     banner.hidden = false;
-    span.textContent = String(secs);
-    if (this._confirmTimer) clearInterval(this._confirmTimer);
     this._confirmTimer = setInterval(() => {
-      this.pendingConfirm -= 1;
-      span.textContent = String(Math.max(0, this.pendingConfirm));
-      if (this.pendingConfirm <= 0) this.hideConfirm();
-    }, 1000);
+      span.textContent = String(left());
+      if (left() > 0) return;
+      this.hideConfirm();
+      toast('The change was not kept. The device is going back to the previous settings.', 'error');
+    }, 500);
   },
   hideConfirm() {
     document.getElementById('confirm-banner').hidden = true;
@@ -64,12 +70,33 @@ export const Store = {
     this.pendingConfirm = null;
   },
   async confirmNow() {
-    try { await api.post('/api/v1/network/confirm', {}); } catch (e) { toast(e.message, 'error'); }
-    this.hideConfirm();
+    const pending = this.pendingConfirm;
+    if (!pending) return;
+    const button = document.getElementById('confirm-btn');
+    button.disabled = true;
+    try {
+      // Until the device has applied the change it answers 503: try again.
+      while (this.pendingConfirm === pending) {
+        try {
+          await api.post('/api/v1/settings/confirm', { change_id: pending.change_id });
+          if (this.pendingConfirm === pending) this.hideConfirm();
+          toast('Change kept', 'success');
+          return;
+        } catch (e) {
+          if (e.status !== 503) { toast(e.message, 'error'); return; }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+    } finally {
+      button.disabled = false;
+    }
   },
-  async rollbackNow() {
-    try { await api.post('/api/v1/network/rollback', {}); } catch (e) { toast(e.message, 'error'); }
-    this.hideConfirm();
+  /** Show a change that another session or an earlier page started. */
+  async resumeConfirm() {
+    try {
+      const { pending } = await api.get('/api/v1/settings/pending');
+      if (pending) this.showConfirm(pending);
+    } catch (_) { /* shown when a settings page loads */ }
   },
 
   // Reconnect overlay: poll whoami until the daemon answers back (after a

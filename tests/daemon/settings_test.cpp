@@ -1,0 +1,312 @@
+// Device settings through istate: masking, field errors, confirmation.
+#include "settings.h"
+
+#include "harness.h"
+#include "wc/sqlite.h"
+#include "wc/yaml.h"
+
+using test::Client;
+using test::Harness;
+using test::has;
+using wc::Json;
+
+namespace {
+
+const char* kDocument = R"(
+enabled: true
+log_level: INFO
+confirm_window_s: 60
+dns: {servers: [], search: []}
+interfaces:
+  - {name: end0, type: ethernet, metric: 100, ipv4: {method: dhcp}}
+wifi:
+  country: "NO"
+  client:
+    enabled: true
+    networks:
+      - {ssid: "1234", security: wpa, psk: "stored-psk-one"}
+      - {ssid: Guest, security: open}
+  access_point: {enabled: false, ssid: Setup, psk: "stored-psk-ap"}
+firewall: {enabled: true, rules: []}
+)";
+
+void on_trial(Harness& h, const std::string& id = "chg-1", unsigned window = 60) {
+    h.istate.on_set = [id, window](const auto&, test::istate::SetConfigReply& out) {
+        out.set_ok(true);
+        out.set_change_id(id);
+        out.set_confirm_within_s(window);
+        return grpc::Status::OK;
+    };
+}
+
+Json last_sent(Harness& h) {
+    const std::lock_guard lock(h.istate.mu);
+    return h.istate.sets.empty() ? Json() : wc::parse_json(h.istate.sets.back().yaml());
+}
+
+struct SettingsApi : ::testing::Test {
+    SettingsApi() {
+        h.istate.configs["networkd"] = kDocument;
+        admin = h.boot_admin();
+    }
+    test::Reply put(const Json& patch) { return h.send("PUT", "/api/v1/settings", admin, patch); }
+    Harness h;
+    Client admin;
+};
+
+}  // namespace
+
+TEST_F(SettingsApi, ReadsIstateWithoutSecretsOrInternals) {
+    const auto r = h.send("GET", "/api/v1/settings", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    const Json s = r.json()["settings"];
+    EXPECT_EQ(s["interfaces"][0]["name"], "end0");
+    EXPECT_EQ(s["interfaces"][0]["metric"], 100);
+    EXPECT_EQ(s["wifi"]["client"]["networks"][0]["ssid"], "1234") << "a quoted number is a string";
+    EXPECT_EQ(s["wifi"]["client"]["networks"][0]["psk"], "********");
+    EXPECT_FALSE(s["wifi"]["client"]["networks"][1].contains("psk"));
+    EXPECT_EQ(s["wifi"]["access_point"]["psk"], "********");
+    EXPECT_FALSE(s.contains("log_level"));
+    EXPECT_FALSE(has(r.body, "stored-psk"));
+    EXPECT_TRUE(r.json()["pending"].is_null());
+}
+
+TEST_F(SettingsApi, SendsOnlyTheChangedSectionAsJsonWithTheUserAsActor) {
+    const Json patch = {{"dns", {{"servers", {"9.9.9.9"}}}}};
+    const auto r = put(patch);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_TRUE(r.json()["pending"].is_null());
+    EXPECT_EQ(last_sent(h), patch);
+    const std::lock_guard lock(h.istate.mu);
+    EXPECT_EQ(h.istate.sets.back().daemon(), "networkd");
+    EXPECT_EQ(h.istate.sets.back().actor(), "admin");
+    EXPECT_FALSE(h.istate.sets.back().force());
+}
+
+TEST_F(SettingsApi, KeepsStoredSecretsTheBrowserNeverSaw) {
+    const Json networks = {{{"ssid", "New"}, {"security", "wpa"}, {"psk", "a-new-secret"}},
+                           {{"ssid", "1234"}, {"security", "wpa"}, {"psk", "********"}}};
+    const auto r = put({{"wifi",
+                         {{"client", {{"networks", networks}}},
+                          {"access_point", {{"enabled", true}, {"psk", "********"}}}}}});
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_FALSE(has(r.body, "stored-psk"));
+    const Json sent = last_sent(h)["wifi"];
+    EXPECT_EQ(sent["client"]["networks"][0]["psk"], "a-new-secret");
+    EXPECT_EQ(sent["client"]["networks"][1]["psk"], "stored-psk-one");
+    EXPECT_EQ(sent["access_point"]["psk"], "stored-psk-ap");
+    EXPECT_FALSE(has(h.audit(admin), "secret"));
+    EXPECT_FALSE(has(h.audit(admin), "stored-psk"));
+}
+
+TEST_F(SettingsApi, AsksAgainForASecretItCannotMatch) {
+    const Json networks = {{{"ssid", "Renamed"}, {"security", "wpa"}, {"psk", "********"}}};
+    const auto r = put({{"wifi", {{"client", {{"networks", networks}}}}}});
+    ASSERT_EQ(r.status, 400) << r.body;
+    EXPECT_EQ(r.json()["fields"][0]["path"], "/wifi/client/networks/0/psk");
+    const std::lock_guard lock(h.istate.mu);
+    EXPECT_TRUE(h.istate.sets.empty());
+}
+
+TEST_F(SettingsApi, RefusalNamesTheFields) {
+    h.istate.on_set = [](const auto&, test::istate::SetConfigReply& out) {
+        out.set_error(
+            "configuration rejected (networkd): [/interfaces/0/ipv4/addresses/0] 10.0.0.300/24 is "
+            "not an IPv4 address with prefix length; [/wifi/country] a two letter country code is "
+            "needed when Wi-Fi is on;");
+        return grpc::Status::OK;
+    };
+    const auto r = put({{"interfaces", Json::array()}});
+    ASSERT_EQ(r.status, 400) << r.body;
+    const Json fields = r.json()["fields"];
+    ASSERT_EQ(fields.size(), 2u) << r.body;
+    EXPECT_EQ(fields[0]["path"], "/interfaces/0/ipv4/addresses/0");
+    EXPECT_EQ(fields[0]["message"], "10.0.0.300/24 is not an IPv4 address with prefix length");
+    EXPECT_EQ(fields[1]["path"], "/wifi/country");
+    EXPECT_FALSE(has(h.audit(admin), "settings.put"));
+}
+
+TEST_F(SettingsApi, RejectedPathsAreReported) {
+    h.istate.on_set = [](const auto&, test::istate::SetConfigReply& out) {
+        out.set_ok(true);
+        out.add_rejected_paths("interfaces");
+        return grpc::Status::OK;
+    };
+    const auto r = put({{"interfaces", Json::array()}});
+    ASSERT_EQ(r.status, 409) << r.body;
+    EXPECT_EQ(r.json()["fields"][0]["path"], "interfaces");
+}
+
+TEST_F(SettingsApi, UnknownKeysAndRolesAreRefusedBeforeIstate) {
+    EXPECT_EQ(put({{"log_level", "TRACE"}}).status, 400);
+    EXPECT_EQ(put({{"remote_ssh_max_ttl_s", 1}}).status, 400);
+    EXPECT_EQ(put(Json::object()).status, 400);
+    EXPECT_EQ(put(Json::array()).status, 400);
+    ASSERT_EQ(h.send("POST", "/api/v1/system/users", admin,
+                     Json{{"username", "op"}, {"password", "password1"}, {"role", "operator"}})
+                  .status,
+              200);
+    const Client op = h.login("op");
+    EXPECT_EQ(h.send("PUT", "/api/v1/settings", op, Json{{"dns", Json::object()}}).status, 403);
+    EXPECT_EQ(h.send("POST", "/api/v1/settings/confirm", op, Json{{"change_id", "x"}}).status, 403);
+    const std::lock_guard lock(h.istate.mu);
+    EXPECT_TRUE(h.istate.sets.empty());
+    EXPECT_TRUE(h.istate.confirms.empty());
+}
+
+TEST_F(SettingsApi, ChangeOnTrialIsShownAndConfirmed) {
+    on_trial(h);
+    const auto r = put({{"interfaces", Json::array()}});
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["pending"]["change_id"], "chg-1");
+    EXPECT_GT(r.json()["pending"]["seconds_left"], 55);
+    // Another session, e.g. at the new address, sees it too.
+    const Client again = h.login("admin");
+    const Json seen = h.send("GET", "/api/v1/settings/pending", again).json()["pending"];
+    EXPECT_EQ(seen["change_id"], "chg-1");
+
+    int calls = 0;
+    h.istate.on_confirm = [&](const auto&, test::common::Ack& out) {
+        if (++calls > 1) return grpc::Status::OK;
+        out.set_ok(false);
+        out.set_code("unavailable");
+        out.set_message("the change is still being applied");
+        return grpc::Status::OK;
+    };
+    const auto confirm = [&] {
+        return h.send("POST", "/api/v1/settings/confirm", again, Json{{"change_id", "chg-1"}});
+    };
+    const auto early = confirm();
+    EXPECT_EQ(early.status, 503) << early.body;
+    EXPECT_TRUE(has(early.body, "still being applied"));
+    EXPECT_FALSE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
+    EXPECT_EQ(confirm().status, 200);
+    EXPECT_TRUE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
+    EXPECT_TRUE(has(h.audit(admin), "settings.confirm"));
+}
+
+TEST_F(SettingsApi, LateConfirmationIsAnErrorAndTheTrialEnds) {
+    on_trial(h, "chg-2", 0);
+    ASSERT_EQ(put({{"dns", Json::object()}}).status, 200);
+    EXPECT_TRUE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
+    h.istate.on_confirm = [](const auto&, test::common::Ack& out) {
+        out.set_ok(false);
+        out.set_code("not_found");
+        out.set_message("no such change");
+        return grpc::Status::OK;
+    };
+    EXPECT_EQ(
+        h.send("POST", "/api/v1/settings/confirm", admin, Json{{"change_id", "chg-2"}}).status,
+        409);
+}
+
+TEST_F(SettingsApi, AbsentDeviceServiceIsSaidPlainly) {
+    h.istate.stop();
+    for (const auto& r : {h.send("GET", "/api/v1/settings", admin), put({{"dns", Json::object()}}),
+                          h.send("GET", "/api/v1/updates/backup", admin)}) {
+        EXPECT_EQ(r.status, 503) << r.body;
+        EXPECT_TRUE(has(r.body, "device service unavailable")) << r.body;
+    }
+    // The UI's own pages keep working, and so does the live network state.
+    EXPECT_EQ(h.send("GET", "/api/v1/alerts", admin).status, 200);
+    EXPECT_EQ(h.send("GET", "/api/v1/network", admin).status, 200);
+}
+
+TEST_F(SettingsApi, UnreadableDocumentIsNotShownAsEmpty) {
+    for (const char* bad : {"[1, 2]", "a: [", ""}) {
+        h.istate.configs["networkd"] = bad;
+        EXPECT_EQ(h.send("GET", "/api/v1/settings", admin).status, 502) << bad;
+    }
+}
+
+TEST_F(SettingsApi, PlainBackupHidesSecretsAndRestoresWhatItCan) {
+    const auto backup = h.send("GET", "/api/v1/updates/backup", admin);
+    ASSERT_EQ(backup.status, 200) << backup.body;
+    EXPECT_FALSE(has(backup.body, "stored-psk"));
+    Json content = backup.json();
+    EXPECT_EQ(content["device"]["interfaces"][0]["name"], "end0");
+    // On a device that no longer knows the keys.
+    h.istate.configs["networkd"] = "{interfaces: []}";
+    on_trial(h);
+    const auto r = h.send("POST", "/api/v1/updates/restore", admin, content);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["pending"]["change_id"], "chg-1");
+    EXPECT_EQ(r.json()["skipped"].size(), 2u) << r.body;
+    const Json sent = last_sent(h);
+    EXPECT_EQ(sent["wifi"]["client"]["networks"].size(), 1u);
+    EXPECT_EQ(sent["wifi"]["client"]["networks"][0]["ssid"], "Guest");
+    EXPECT_EQ(sent["wifi"]["access_point"], (Json{{"enabled", false}}));
+    EXPECT_FALSE(has(sent.dump(), "********"));
+}
+
+TEST_F(SettingsApi, EncryptedBackupCarriesTheSecrets) {
+    const auto backup = h.send("POST", "/api/v1/updates/backup", admin,
+                               Json{{"passphrase", "correct horse battery"}});
+    ASSERT_EQ(backup.status, 200) << backup.body;
+    EXPECT_FALSE(has(backup.body, "stored-psk"));
+    h.istate.configs["networkd"] = "{interfaces: []}";
+    const auto r = h.send(
+        "POST", "/api/v1/updates/restore", admin,
+        Json{{"encrypted", backup.json()["encrypted"]}, {"passphrase", "correct horse battery"}});
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_TRUE(r.json()["skipped"].empty());
+    EXPECT_EQ(last_sent(h)["wifi"]["client"]["networks"][0]["psk"], "stored-psk-one");
+}
+
+TEST_F(SettingsApi, RestoreRefusedByIstateChangesNothing) {
+    Json content = h.send("GET", "/api/v1/updates/backup", admin).json();
+    content["config"]["alerts"]["webhooks"] = {"https://example.com/hook"};
+    h.istate.on_set = [](const auto&, test::istate::SetConfigReply& out) {
+        out.set_error("configuration rejected (networkd): [/dns] no;");
+        return grpc::Status::OK;
+    };
+    EXPECT_EQ(h.send("POST", "/api/v1/updates/restore", admin, content).status, 400);
+    EXPECT_TRUE(h.send("GET", "/api/v1/alerts", admin).json()["webhooks"].empty());
+}
+
+TEST_F(SettingsApi, RestoreOfAnOldBackupSaysWhatItIgnores) {
+    const Json old = {{"schema_version", 1},
+                      {"config", {{"network", {{"dns_servers", {"1.2.3.4"}}}}}}};
+    const auto r = h.send("POST", "/api/v1/updates/restore", admin, old);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["ignored"], (Json{"/network"}));
+    const std::lock_guard lock(h.istate.mu);
+    EXPECT_TRUE(h.istate.sets.empty());
+}
+
+TEST(Upgrade, OldDeviceSettingsAreRemovedNotApplied) {
+    test::TempDir d;
+    const std::string old = R"({"alerts":{"enabled":true,"webhooks":["https://example.com/a"]},)"
+                            R"("network":{"wifi":[{"ssid":"Old","psk":"old-planted-psk"}]}})";
+    wc::make_dirs(d.sysroot().webconfig_dir());
+    wc::ConfigStore(d.sysroot(), wc::Schema::permissive()).load();
+    {
+        wc::sql::Connection conn(d.sysroot().webconfig_dir() / "config.db");
+        conn.prepare("UPDATE config_state SET config_json = ?1").bind(1, old).run();
+        conn.exec("INSERT OR REPLACE INTO config_state_backup SELECT * FROM config_state");
+    }
+    const auto state = wcd::build_state(d.sysroot());
+    EXPECT_EQ(state->engine->load().alerts.webhooks.size(), 1u);
+    bool audited = false;
+    for (const auto& e : state->audit->read_all())
+        audited = audited || (e.action == "upgrade.settings_removed" && e.detail == "/network");
+    EXPECT_TRUE(audited);
+    for (const auto& f : wc::fs::directory_iterator(d.sysroot().webconfig_dir()))
+        if (f.is_regular_file()) {
+            EXPECT_FALSE(has(test::slurp(f.path()), "old-planted-psk")) << f.path();
+        }
+    // Once only.
+    EXPECT_TRUE(state->engine->store.drop_moved().empty());
+}
+
+TEST(FieldErrors, Parsing) {
+    const auto one = wcd::parse_field_errors("x: [] expected an object;");
+    ASSERT_EQ(one.size(), 1u);
+    EXPECT_EQ(one[0].path, "");
+    EXPECT_EQ(one[0].message, "expected an object");
+    const auto brackets = wcd::parse_field_errors("[/a] one of [1, 2]; [/b] no");
+    ASSERT_EQ(brackets.size(), 2u);
+    EXPECT_EQ(brackets[0].message, "one of [1, 2]");
+    EXPECT_TRUE(wcd::parse_field_errors("disk full").empty());
+    EXPECT_TRUE(wcd::parse_field_errors("[/unfinished").empty());
+}
