@@ -137,6 +137,49 @@ TEST_F(SettingsApi, RejectedPathsAreReported) {
     EXPECT_EQ(r.json()["fields"][0]["path"], "interfaces");
 }
 
+TEST_F(SettingsApi, WireGuardKeepsPresharedKeysOfUnchangedPeers) {
+    h.istate.configs["networkd"] = R"(
+wireguard:
+  - name: wg0
+    addresses: [10.8.0.2/24]
+    peers:
+      - {public_key: PEER-A, preshared_key: stored-psk-wg, allowed_ips: [10.8.0.0/24]}
+)";
+    auto r = h.send("GET", "/api/v1/settings", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_FALSE(has(r.body, "stored-psk-wg"));
+    Json tunnels = r.json()["settings"]["wireguard"];
+    tunnels[0]["peers"].insert(tunnels[0]["peers"].begin(),
+                               Json{{"public_key", "PEER-B"}, {"allowed_ips", {"10.8.1.0/24"}}});
+    r = put({{"wireguard", tunnels}});
+    ASSERT_EQ(r.status, 200) << r.body;
+    const Json peers = last_sent(h)["wireguard"][0]["peers"];
+    EXPECT_FALSE(peers[0].contains("preshared_key"));
+    EXPECT_EQ(peers[1]["preshared_key"], "stored-psk-wg");
+}
+
+TEST_F(SettingsApi, StatusPassesOnKnownPartsOnly) {
+    h.istate.on_relay = [](const auto& in, auto& out) {
+        EXPECT_EQ(in.daemon(), "networkd");
+        EXPECT_EQ(in.command().op(), "status");
+        out.set_ok(true);
+        out.set_json_payload(
+            R"({"wireguard":[{"name":"wg0","public_key":"PUB"}],"internal":{"x":1}})");
+        return grpc::Status::OK;
+    };
+    auto r = h.send("GET", "/api/v1/settings/status", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["wireguard"][0]["public_key"], "PUB");
+    EXPECT_FALSE(r.json().contains("internal"));
+    h.istate.on_relay = [](const auto&, auto& out) {
+        out.set_ok(false);
+        out.set_message("daemon networkd not live");
+        return grpc::Status::OK;
+    };
+    r = h.send("GET", "/api/v1/settings/status", admin);
+    EXPECT_EQ(r.status, 503) << r.body;
+}
+
 TEST_F(SettingsApi, UnknownKeysAndRolesAreRefusedBeforeIstate) {
     EXPECT_EQ(put({{"log_level", "TRACE"}}).status, 400);
     EXPECT_EQ(put({{"remote_ssh_max_ttl_s", 1}}).status, 400);
@@ -276,9 +319,12 @@ TEST_F(SettingsApi, RestoreOfAnOldBackupSaysWhatItIgnores) {
 
 TEST(Upgrade, OldDeviceSettingsAreRemovedNotApplied) {
     test::TempDir d;
-    const std::string old = R"({"alerts":{"enabled":true,"webhooks":["https://example.com/a"]},)"
-                            R"("network":{"wifi":[{"ssid":"Old","psk":"old-planted-psk"}]}})";
+    const std::string old =
+        R"({"alerts":{"enabled":true,"webhooks":["https://example.com/a"]},)"
+        R"("network":{"wifi":[{"ssid":"Old","psk":"old-planted-psk"}]},)"
+        R"("security":{"session_idle_timeout_secs":1200,"wireguard":{"enabled":true}}})";
     wc::make_dirs(d.sysroot().webconfig_dir());
+    test::put(d.sysroot().webconfig_dir() / "wireguard.key", "old-planted-psk");
     wc::ConfigStore(d.sysroot(), wc::Schema::permissive()).load();
     {
         wc::sql::Connection conn(d.sysroot().webconfig_dir() / "config.db");
@@ -287,9 +333,11 @@ TEST(Upgrade, OldDeviceSettingsAreRemovedNotApplied) {
     }
     const auto state = wcd::build_state(d.sysroot());
     EXPECT_EQ(state->engine->load().alerts.webhooks.size(), 1u);
+    EXPECT_EQ(state->engine->load().security.session_idle_timeout_secs, 1200u);
     bool audited = false;
     for (const auto& e : state->audit->read_all())
-        audited = audited || (e.action == "upgrade.settings_removed" && e.detail == "/network");
+        audited = audited || (e.action == "upgrade.settings_removed" &&
+                              has(*e.detail, "/network") && has(*e.detail, "/security/wireguard"));
     EXPECT_TRUE(audited);
     for (const auto& f : wc::fs::directory_iterator(d.sysroot().webconfig_dir()))
         if (f.is_regular_file()) {

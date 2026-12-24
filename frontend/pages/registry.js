@@ -26,6 +26,7 @@ export const NAV = [
 
   { id: 'wired', label: 'Wired', icon: 'ethernet', section: 'network', key: 'n', loader: () => import('./wired.js') },
   { id: 'wireless', label: 'Wireless', icon: 'wifi', section: 'network', key: 'h', loader: () => import('./wireless.js') },
+  { id: 'wireguard', label: 'WireGuard', icon: 'lock', section: 'network', key: '-', loader: () => import('./wireguard.js'), adminOnly: true },
   { id: 'services', label: 'Services', icon: 'services', section: 'network', key: 'v', loader: () => import('./services.js') },
   { id: 'cloud', label: 'Cloud', icon: 'cloud', section: 'network', key: 'c', loader: () => import('./cloud.js') },
   { id: 'hq', label: 'HQ', icon: 'signal', section: 'network', key: '5', loader: () => import('./hq.js') },
@@ -50,7 +51,7 @@ export const NAV = [
   { id: 'backup', label: 'Backup & restore', icon: 'archive', section: 'updates', key: 'b', loader: () => import('./backup.js'), adminOnly: true },
 
   { id: 'users', label: 'Users', icon: 'users', section: 'access', key: 'g', loader: () => import('./users.js'), adminOnly: true },
-  { id: 'security', label: 'TLS & VPN', icon: 'security', section: 'access', key: 'e', loader: () => import('./security.js'), adminOnly: true },
+  { id: 'security', label: 'TLS & sessions', icon: 'security', section: 'access', key: 'e', loader: () => import('./security.js'), adminOnly: true },
   { id: 'ssh', label: 'SSH & console', icon: 'terminal', section: 'access', key: 'j', loader: () => import('./ssh.js'), adminOnly: true },
   { id: 'firewall', label: 'Firewall', icon: 'security', section: 'access', key: 'f', loader: () => import('./firewall.js'), adminOnly: true },
   { id: 'secure-boot', label: 'Secure boot', icon: 'lock', section: 'access', key: 'r', loader: () => import('./secure-boot.js'), adminOnly: true },

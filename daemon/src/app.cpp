@@ -63,6 +63,7 @@ const std::vector<Route>& routes() {
         {"GET", "/settings", a::settings::get},
         {"PUT", "/settings", a::settings::put},
         {"GET", "/settings/pending", a::settings::pending},
+        {"GET", "/settings/status", a::settings::status},
         {"POST", "/settings/confirm", a::settings::confirm},
         {"POST", "/network/connectivity-test", a::network::connectivity_test},
         {"GET", "/services", a::services::list},
@@ -113,8 +114,6 @@ const std::vector<Route>& routes() {
         {"GET", "/alerts/history", a::alerts::history},
         {"GET", "/security", a::security::get},
         {"PUT", "/security", a::security::put},
-        {"POST", "/security/apply", a::security::apply},
-        {"GET", "/security/wireguard/pubkey", a::security::wg_pubkey},
         {"POST", "/security/csr", a::security::generate_csr},
         {"POST", "/security/tls", a::security::upload_tls_identity, 64 * 1024},
         {"GET", "/security/trust", a::security::trust},
@@ -658,6 +657,9 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
         std::string names;
         for (const auto& m : moved) names += (names.empty() ? "" : " ") + m;
         if (!moved.empty()) {
+            // The private key of the tunnel that this service ran itself.
+            std::error_code ignored;
+            wc::fs::remove(root.webconfig_dir() / "wireguard.key", ignored);
             spdlog::warn("removed settings that the device service holds now: {}", names);
             state->audit->append({now_iso(), "webconfigd", "upgrade.settings_removed", names});
         }

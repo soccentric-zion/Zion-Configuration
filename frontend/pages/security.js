@@ -1,10 +1,9 @@
-// Security page (spec §4.8): session/WireGuard config, TLS identity + CSR
+// Security page (spec §4.8): session timeout, TLS identity + CSR
 // generation, and certificate inventory (upload/delete).
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
 import { Field } from '../components/field.js';
-import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
 import { Table } from '../components/table.js';
 import { Badge } from '../components/badge.js';
@@ -21,35 +20,22 @@ function downloadText(name, text) {
 }
 
 export async function render(api, store) {
-  const [sec, wg, certs] = await Promise.all([
+  const [sec, certs] = await Promise.all([
     api.get('/api/v1/security'),
-    api.get('/api/v1/security/wireguard/pubkey').catch(() => ({ public_key: '', has_private_key: false })),
     api.get('/api/v1/security/certs').catch(() => []),
   ]);
 
-  // ---------- Session + WireGuard ----------
+  // ---------- Session ----------
   const idle = Field({ label: 'Session idle timeout (s)', type: 'number', value: sec.session_idle_timeout_secs || 900 });
-  const wgEn = Toggle({ label: 'WireGuard enabled', checked: sec.wireguard && sec.wireguard.enabled });
-  const wgPort = Field({ label: 'WireGuard port', type: 'number', value: sec.wireguard && sec.wireguard.port });
-
   const configCard = Card({
-    title: 'Security config',
-    subtitle: 'Session policy and WireGuard settings.',
-    footer: ActionList(
-      ActionRow('Apply WireGuard', 'Apply the configured WireGuard interface and peers to the device.', Button({ variant: 'outline', onClick: async () => { await api.post('/api/v1/security/apply', {}); store.toast('WireGuard applied', 'success'); } }, 'Apply')),
-      ActionRow('Save security settings', 'Store session, WireGuard, and certificate settings.', Button({
-        onClick: async () => {
-          await api.put('/api/v1/security', {
-            session_idle_timeout_secs: Number(idle.get()) || 0,
-            wireguard: { enabled: wgEn.get(), port: Number(wgPort.get()) || 0, peers: (sec.wireguard && sec.wireguard.peers) || [] },
-            certificates: sec.certificates || [],
-          });
-          store.toast('Security config saved', 'success');
-        },
-      }, 'Save'))),
-  }, idle.wrap, el('div', { class: 'toggle-stack' }, wgEn.wrap), wgPort.wrap,
-    el('div', { class: 'row' }, el('span', { class: 'muted text-sm' }, 'WireGuard public key:'),
-      wg.public_key ? el('code', { class: 'mono' }, wg.public_key) : Badge(wg.has_private_key ? 'key present, no peer' : 'not generated yet', 'neutral')));
+    title: 'Sessions',
+    footer: ActionList(ActionRow('Save session settings', 'Sign out users of this web page after this time without activity.', Button({
+      onClick: async () => {
+        await api.put('/api/v1/security', { ...sec, session_idle_timeout_secs: Number(idle.get()) || 0 });
+        store.toast('Session settings saved', 'success');
+      },
+    }, 'Save'))),
+  }, idle.wrap);
 
   // ---------- TLS identity: customer cert/key upload + CSR generator ----------
   const tlsCert = Field({ label: 'Certificate (PEM)', type: 'textarea', placeholder: '-----BEGIN CERTIFICATE-----\n…', help: 'Leaf cert first, then any intermediates. Replaces the self-signed identity.' });

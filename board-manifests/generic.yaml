@@ -91,11 +91,6 @@ config_defaults:
     history_limit: 1000
   security:
     idle_timeout_secs: 900
-    wireguard:
-      enabled: false
-      port: 51820
-      private_key: null
-      peers: []
     certificates: []
   io:
     serial: []

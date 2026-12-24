@@ -602,19 +602,13 @@ TEST(Security, TlsIdentityReplacedAndMismatchRejected) {
               400);
 }
 
-TEST(Security, PutAndApply) {
+TEST(Security, Put) {
     Harness h;
     const Client admin = h.boot_admin();
-    auto r =
-        h.send("PUT", "/api/v1/security", admin,
-               Json{{"session_idle_timeout_secs", 1200},
-                    {"wireguard", {{"enabled", false}, {"port", 51820}, {"peers", Json::array()}}},
-                    {"certificates", Json::array()}});
+    auto r = h.send("PUT", "/api/v1/security", admin,
+                    Json{{"session_idle_timeout_secs", 1200}, {"certificates", Json::array()}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["session_idle_timeout_secs"], 1200);
-    r = h.send("POST", "/api/v1/security/apply", admin);
-    ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_EQ(r.json()["applied"][0], "wireguard");
 }
 
 TEST(FactoryReset, WipesCertsAndAlertHistory) {

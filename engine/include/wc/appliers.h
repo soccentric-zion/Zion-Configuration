@@ -100,16 +100,6 @@ private:
     mutable std::vector<FileBackup> backups_;
 };
 
-class WireGuardApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("wireguard")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::optional<FileBackup> netdev_;
-};
-
 #undef WC_APPLIER_OVERRIDES
 
 std::vector<std::unique_ptr<Applier>> all_appliers(const std::vector<Peripheral>& peripherals);
@@ -122,6 +112,5 @@ std::string render_can_unit(const CanInterface& c);
 std::string render_serial_unit(const SerialPort& s);
 std::optional<std::string> render_syslog_forwarder(const Config& config);
 std::string render_journald(const Config& config);
-std::string render_wireguard(const Config& config, const std::string& private_key);
 
 }  // namespace wc

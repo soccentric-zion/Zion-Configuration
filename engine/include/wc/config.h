@@ -127,18 +127,6 @@ struct AlertsConfig {
     OptString mqtt_event_topic;
 };
 
-struct WgPeer {
-    std::string public_key;
-    std::string allowed_ips;
-    OptString endpoint;
-};
-
-struct WireGuardConfig {
-    bool enabled = false;
-    std::uint16_t port = 0;
-    std::vector<WgPeer> peers;
-};
-
 struct CertMeta {
     std::string id;
     std::string kind;
@@ -148,7 +136,6 @@ struct CertMeta {
 
 struct SecurityConfig {
     std::uint64_t session_idle_timeout_secs = 0;
-    WireGuardConfig wireguard;
     std::vector<CertMeta> certificates;
 
     std::uint64_t idle_timeout_secs() const {
@@ -255,8 +242,6 @@ WC_JSON(RemoteSyslog)
 WC_JSON(LogsConfig)
 WC_JSON(AlertRule)
 WC_JSON(AlertsConfig)
-WC_JSON(WgPeer)
-WC_JSON(WireGuardConfig)
 WC_JSON(CertMeta)
 WC_JSON(SecurityConfig)
 WC_JSON(SerialPort)

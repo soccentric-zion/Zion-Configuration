@@ -250,34 +250,6 @@ void from_json(const Json& j, AlertsConfig& v) {
     field(j, "mqtt_event_topic", v.mqtt_event_topic, d.mqtt_event_topic);
 }
 
-void to_json(Json& j, const WgPeer& v) {
-    j = Json::object();
-    j["public_key"] = encode(v.public_key);
-    j["allowed_ips"] = encode(v.allowed_ips);
-    j["endpoint"] = encode(v.endpoint);
-}
-void from_json(const Json& j, WgPeer& v) {
-    expect_object(j);
-    const WgPeer d{};  // value of an absent section
-    required(j, "public_key", v.public_key);
-    field(j, "allowed_ips", v.allowed_ips, d.allowed_ips);
-    field(j, "endpoint", v.endpoint, d.endpoint);
-}
-
-void to_json(Json& j, const WireGuardConfig& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["port"] = encode(v.port);
-    j["peers"] = encode(v.peers);
-}
-void from_json(const Json& j, WireGuardConfig& v) {
-    expect_object(j);
-    const WireGuardConfig d{};  // value of an absent section
-    field(j, "enabled", v.enabled, d.enabled);
-    field(j, "port", v.port, d.port);
-    field(j, "peers", v.peers, d.peers);
-}
-
 void to_json(Json& j, const CertMeta& v) {
     j = Json::object();
     j["id"] = encode(v.id);
@@ -297,14 +269,12 @@ void from_json(const Json& j, CertMeta& v) {
 void to_json(Json& j, const SecurityConfig& v) {
     j = Json::object();
     j["session_idle_timeout_secs"] = encode(v.session_idle_timeout_secs);
-    j["wireguard"] = encode(v.wireguard);
     j["certificates"] = encode(v.certificates);
 }
 void from_json(const Json& j, SecurityConfig& v) {
     expect_object(j);
     const SecurityConfig d{};  // value of an absent section
     field(j, "session_idle_timeout_secs", v.session_idle_timeout_secs, 900);
-    field(j, "wireguard", v.wireguard, d.wireguard);
     field(j, "certificates", v.certificates, d.certificates);
 }
 
@@ -486,7 +456,7 @@ void from_json(const Json& j, Config& v) {
 
 std::vector<std::string> moved_to_istate(const Json& config) {
     std::vector<std::string> out;
-    for (const char* path : {"/network"})
+    for (const char* path : {"/network", "/security/wireguard"})
         if (config.contains(Json::json_pointer(path))) out.push_back(path);
     return out;
 }

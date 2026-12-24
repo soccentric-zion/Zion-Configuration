@@ -76,6 +76,7 @@ namespace settings {
 WC_HANDLER(get);
 WC_HANDLER(put);
 WC_HANDLER(pending);
+WC_HANDLER(status);
 WC_HANDLER(confirm);
 }  // namespace settings
 namespace network {
@@ -146,8 +147,6 @@ WC_HANDLER(history);
 namespace security {
 WC_HANDLER(get);
 WC_HANDLER(put);
-WC_HANDLER(apply);
-WC_HANDLER(wg_pubkey);
 WC_HANDLER(generate_csr);
 WC_HANDLER(upload_tls_identity);
 WC_HANDLER(trust);

@@ -33,6 +33,18 @@ Response pending(Ctx& c) {
     return json_response({{"pending", pending_json(c.app.settings->pending())}});
 }
 
+// What the device made of the settings: result of the last apply, public keys
+// of the tunnels, SSH state. Only known keys are passed on.
+Response status(Ctx& c) {
+    const auto reply = c.app.istate->relay("networkd", "status");
+    if (!reply.ok()) throw wc::IstateError(wc::IstateError::Kind::Unavailable, reply.message());
+    const Json all = wc::parse_json(reply.json_payload());
+    Json out = Json::object();
+    for (const char* key : {"applied", "wireguard", "ssh"})
+        if (all.contains(key)) out[key] = all[key];
+    return json_response(out);
+}
+
 Response confirm(Ctx& c) {
     const auto id = c.body_strings({"change_id"})[0];
     c.require_admin("settings.confirm");

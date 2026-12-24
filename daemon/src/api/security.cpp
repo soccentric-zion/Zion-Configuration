@@ -54,25 +54,6 @@ Response put(Ctx& c) {
     return json_response(Json(cfg.security));
 }
 
-Response apply(Ctx& c) {
-    c.require_admin("security.apply");
-    c.engine().validate("wireguard");
-    c.apply_and_audit("wireguard");
-    return json_response({{"applied", {"wireguard"}}});
-}
-
-Response wg_pubkey(Ctx& c) {
-    const auto key_path = c.root().webconfig_dir() / "wireguard.key";
-    const bool has = wc::fs::exists(key_path);
-    std::string pubkey;
-    if (has && c.root().is_real_root()) {
-        const auto r = wc::run_process("wg", {"pubkey"}, wc::try_read_file(key_path).value_or(""));
-        if (!r.started) throw ApiError::internal();
-        pubkey = wc::trim(r.out);
-    }
-    return json_response({{"public_key", pubkey}, {"has_private_key", has}});
-}
-
 Response generate_csr(Ctx& c) {
     const auto cn = c.body_strings({"cn"})[0];
     c.require_admin("security.csr");
