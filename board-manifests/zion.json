@@ -83,10 +83,7 @@
       "kind": "mcu",
       "caps": {
         "protocol": "openamp",
-        "signed_fw": true,
-        "settings_schema": "app:mcu-stm32",
-        "firmware_pubkey_ed25519": "PLACEHOLDER",
-        "_firmware_pubkey_note": "PLACEHOLDER — replace with the real Cortex-R5 firmware-signing public key at BSP provisioning time"
+        "settings_schema": "app:mcu-stm32"
       }
     },
     {
