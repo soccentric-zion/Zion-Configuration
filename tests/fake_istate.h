@@ -62,6 +62,7 @@ public:
     istate::UploadUpdateChunk upload_header;
     std::string upload_data;
     std::size_t upload_largest_chunk = 0;
+    bool keep_upload = true;  // false: only count, for large packages
 
     // ---- hooks ----
     std::function<grpc::Status(const istate::SetConfigRequest&, istate::SetConfigReply&)> on_set;
@@ -211,11 +212,13 @@ private:
         upload_header = chunk;
         upload_data.clear();
         upload_largest_chunk = 0;
+        std::size_t received = 0;
         while (reader->Read(&chunk)) {
-            upload_data += chunk.data();
+            received += chunk.data().size();
+            if (keep_upload) upload_data += chunk.data();
             upload_largest_chunk = std::max(upload_largest_chunk, chunk.data().size());
             if (!on_upload_chunk) continue;
-            if (const Status s = on_upload_chunk(upload_data.size()); !s.ok()) return s;
+            if (const Status s = on_upload_chunk(received); !s.ok()) return s;
         }
         *out = upload_reply;
         return Status::OK;

@@ -47,9 +47,9 @@ export function StatusStrip() {
     link.node, slot.node, alarms.node, changes.node);
 
   async function poll() {
-    const [network, slots, alerts] = await Promise.all([
+    const [network, update, alerts] = await Promise.all([
       api.get('/api/v1/network').catch(() => null),
-      api.get('/api/v1/updates/slots').catch(() => null),
+      api.get('/api/v1/updates/status').catch(() => null),
       api.get('/api/v1/alerts').catch(() => null),
     ]);
 
@@ -60,12 +60,12 @@ export function StatusStrip() {
         up.length ? `Link up on ${up.map(i => i.name).join(', ')}` : 'No network interface has link');
     }
 
-    if (!Array.isArray(slots)) slot.set('unknown', 'Slot ?', 'Update slots could not be read');
+    if (!update || !update.available) slot.set('unknown', 'Slot ?', `The update service is unavailable${update && update.error ? `: ${update.error}` : ''}`);
     else {
-      const running = slots.find(s => s.running);
+      const running = update.slots.find(s => s.running);
       if (!running) slot.set('unknown', 'Slot ?', 'No running slot reported');
-      else if (!running.confirmed) slot.set('warn', `Slot ${running.slot} unconfirmed`, `Running ${running.version || 'unknown version'}; confirm it or the bootloader rolls back`);
-      else slot.set('ok', `Slot ${running.slot} · ${running.version || '?'}`, `Running slot ${running.slot}, confirmed`);
+      else if (running.health === 'trial') slot.set('warn', `Slot ${running.name} on trial`, `Running ${running.os_version || 'an unknown version'}, not confirmed yet`);
+      else slot.set(running.health === 'confirmed' ? 'ok' : 'unknown', `Slot ${running.name} · ${running.os_version || '?'}`, `Running slot ${running.name}, health ${running.health || 'unknown'}`);
     }
 
     if (!alerts) alarms.set('unknown', 'Alarms ?', 'Alarms could not be read');

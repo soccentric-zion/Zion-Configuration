@@ -2,7 +2,7 @@
 
 ## Project Summary
 
-Zion-Configuration is an on-device configuration service for Zion Yocto and embedded-Linux systems. It is written in C++17 with two principal concerns: the engine library (`engine/`) owns configuration state, schemas, board manifests, system appliers, monitoring, alerts, and persistence; the `webconfigd` daemon (`daemon/`, built on Drogon) exposes the HTTP service, authentication, CSRF protection, section APIs, and server-sent events. The frontend is vanilla JavaScript and is served without a Node build step. JSON schemas drive forms and validation, while `board-manifests/zion.json` supplies board-specific data and a generic fallback supports other environments. The repository also contains a Yocto layer that packages the daemon, static assets, schemas, manifest, and hardened service unit into an image. Existing documentation describes a fake-sysroot harness so RAUC and systemd D-Bus interactions can be replaced by mocks during host tests; this makes the project testable without physical hardware, but does not prove production integration. The Makefile is the documented entry point for debug and release builds, tests, linting, formatting, and a fake-sysroot run. Everything builds inside Docker, so a host needs only make and Docker. Network settings belong to istate, the device service: the UI reads and changes them through it, and a change that could cut the connection is taken back by istate unless it is confirmed in time. This README summarizes repository evidence rather than claiming that a device, TLS certificate, role flow, rollback, or Yocto image has been manually exercised. Consult `docs/` for API, schema, board-manifest, and readiness details.
+Zion-Configuration is an on-device configuration service for Zion Yocto and embedded-Linux systems. It is written in C++17 with two principal concerns: the engine library (`engine/`) owns configuration state, schemas, board manifests, system appliers, monitoring, alerts, and persistence; the `webconfigd` daemon (`daemon/`, built on Drogon) exposes the HTTP service, authentication, CSRF protection, section APIs, and server-sent events. The frontend is vanilla JavaScript and is served without a Node build step. JSON schemas drive forms and validation, while `board-manifests/zion.json` supplies board-specific data and a generic fallback supports other environments. The repository also contains a Yocto layer that packages the daemon, static assets, schemas, manifest, and hardened service unit into an image. Existing documentation describes a fake-sysroot harness so systemd D-Bus interactions can be replaced by mocks during host tests; this makes the project testable without physical hardware, but does not prove production integration. The Makefile is the documented entry point for debug and release builds, tests, linting, formatting, and a fake-sysroot run. Everything builds inside Docker, so a host needs only make and Docker. Network settings belong to istate, the device service: the UI reads and changes them through it, and a change that could cut the connection is taken back by istate unless it is confirmed in time. This README summarizes repository evidence rather than claiming that a device, TLS certificate, role flow, rollback, or Yocto image has been manually exercised. Consult `docs/` for API, schema, board-manifest, and readiness details.
 
 ## Feature Status
 
@@ -17,7 +17,7 @@ Zion-Configuration is an on-device configuration service for Zion Yocto and embe
 | 7 | Authentication, roles, and CSRF protection | Implemented | Dedicated breadth unknown | [ ] Manual verification required |
 | 8 | SSE monitoring/alert/event delivery | Partial | Integration coverage not confirmed | [ ] Manual verification required |
 | 9 | Provisional network changes with rollback window | Implemented | Test presence requires review | [ ] Manual verification required |
-| 10 | RAUC and systemd D-Bus real and fake backends | Partial | Fake-sysroot documented; real backend unverified | [ ] Manual verification required |
+| 10 | Updates through istate and Zion-OTA-Agent, upload streamed | Implemented | API tests against an in-process istate | [ ] Manual verification required |
 | 11 | Yocto packaging layer and hardened unit | Implemented | BitBake build not verified | [ ] Manual verification required |
 | 12 | arm64 and armv7 images | Partial | Emulated buildx builds not run | [ ] Manual verification required |
 
@@ -35,7 +35,7 @@ The documented validation gate is `make build && make test && make lint`. See [P
 
 ## Limitations
 
-No physical board, browser role flow, TLS deployment, rollback timeout, RAUC update, or Yocto image was manually verified.
+No physical board, browser role flow, TLS deployment, rollback timeout, A/B update, or Yocto image was manually verified.
 
 ## What it is
 

@@ -11,13 +11,13 @@ let unauthorizedHandler = null;
 export function setCsrf(t) { csrfToken = t; }
 export function onUnauthorized(fn) { unauthorizedHandler = fn; }
 
-async function request(method, url, body, isForm, extraHeaders) {
+async function request(method, url, body, isForm, extraHeaders, signal) {
   const headers = { ...extraHeaders };
   if (body != null && !isForm) headers['Content-Type'] = 'application/json';
   if (csrfToken && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
     headers['X-CSRF-Token'] = csrfToken;
   }
-  const opts = { method, headers, credentials: 'same-origin' };
+  const opts = { method, headers, credentials: 'same-origin', signal };
   if (body != null) opts.body = isForm ? body : JSON.stringify(body);
   const res = await fetch(url, opts);
   if (res.status === 401 && !url.endsWith('/auth/whoami')) {
@@ -53,5 +53,6 @@ export const api = {
   upload(url, file) {
     return request('POST', url, file, true);
   },
+  putBytes: (url, blob, signal) => request('PUT', url, blob, true, undefined, signal),
   eventSource: (url) => new EventSource(url),
 };

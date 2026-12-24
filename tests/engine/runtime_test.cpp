@@ -7,7 +7,6 @@
 #include "support.h"
 #include "wc/alert.h"
 #include "wc/monitoring.h"
-#include "wc/update.h"
 
 using test::TempDir;
 using S = wc::AlertState;
@@ -140,78 +139,6 @@ TEST(Alert, DefaultsEnabledAndTimestampsAreIso8601) {
         wc::AlertEngine{}.evaluate({rule("hot", "temp", ">", 85, 0)}, vitals(90), 1767225600);
     ASSERT_EQ(e.size(), 1u);
     EXPECT_EQ(e[0].ts, "2026-01-01T00:00:00Z");
-}
-
-namespace {
-wc::SlotStatus slot(const std::string& name, bool running, bool confirmed) {
-    return {name, "2.3", running, confirmed, confirmed ? "good" : "unknown"};
-}
-wc::UpdateError::Kind kind_of(const wc::BundleManifest& m,
-                              const std::optional<std::string>& variant) {
-    try {
-        wc::check_compatibility_against(m, "zion", variant);
-    } catch (const wc::UpdateError& e) {
-        return e.kind();
-    }
-    return wc::UpdateError::Kind::Other;
-}
-wc::fs::path bundle(const TempDir& d, const std::string& platform) {
-    const auto path = d / "update.raucb";
-    test::put(path, "FAKE");
-    test::put(path.string() + ".manifest.json",
-              wc::Json{{"platform", platform}, {"version", "1.0"}}.dump());
-    return path;
-}
-}  // namespace
-
-TEST(Update, MockReportsSlots) {
-    wc::MockUpdateBackend b({slot("A", true, true), slot("B", false, false)});
-    ASSERT_EQ(b.slots().size(), 2u);
-    EXPECT_EQ(b.slots()[0].slot, "A");
-    EXPECT_TRUE(b.slots()[0].running);
-}
-TEST(Update, Compatibility) {
-    using K = wc::UpdateError::Kind;
-    EXPECT_EQ(kind_of({"other", std::nullopt, "1.0", std::nullopt}, std::nullopt), K::Incompatible);
-    EXPECT_EQ(kind_of({"zion", "pro", "1.0", std::nullopt}, "std"), K::IncompatibleVariant);
-    EXPECT_NO_THROW(
-        wc::check_compatibility_against({"zion", "std", "1", std::nullopt}, "zion", "std"));
-    EXPECT_NO_THROW(
-        wc::check_compatibility_against({"zion", "pro", "1", std::nullopt}, "zion", std::nullopt));
-    EXPECT_NO_THROW(
-        wc::check_compatibility_against({"zion", std::nullopt, "1", std::nullopt}, "zion", "std"));
-}
-TEST(Update, ParsesRaucInfo) {
-    const auto m = wc::parse_manifest_from_rauc_info(
-        "Compatible:  'zion'\nVersion:     '2.0.0'\nVariant:     'pro'\n"
-        "Build:       '2026-01-01T00:00:00Z'\nDescription: 'Zion Reference update'\n");
-    EXPECT_EQ(m.platform, "zion");
-    EXPECT_EQ(m.version, "2.0.0");
-    EXPECT_EQ(m.variant, "pro");
-    EXPECT_EQ(m.description, "Zion Reference update");
-    EXPECT_EQ(kind_of(m, "std"), wc::UpdateError::Kind::IncompatibleVariant);
-    EXPECT_FALSE(wc::parse_manifest_from_rauc_info("Compatible:  'zion'\nVersion: '1'\n").variant);
-}
-TEST(Update, MockInstallStagesAndRecords) {
-    TempDir d;
-    const auto path = bundle(d, wc::build_platform()).string();
-    wc::MockUpdateBackend b({slot("A", true, true)});
-    EXPECT_EQ(b.verify_bundle(path).platform, wc::build_platform());
-    std::vector<wc::InstallStage> stages;
-    b.install(path, [&](const wc::InstallProgress& p) { stages.push_back(p.stage); });
-    EXPECT_EQ(stages,
-              (std::vector<wc::InstallStage>{wc::InstallStage::Write, wc::InstallStage::Done}));
-    EXPECT_EQ(b.installs().size(), 1u);
-    b.reboot_to_apply();
-    EXPECT_TRUE(b.rebooted());
-    EXPECT_FALSE(b.marked_good());
-    b.mark_good();
-    EXPECT_TRUE(b.marked_good());
-}
-TEST(Update, MockRefusesIncompatibleBundle) {
-    TempDir d;
-    wc::MockUpdateBackend b;
-    EXPECT_THROW(b.verify_bundle(bundle(d, "other-platform").string()), wc::UpdateError);
 }
 
 namespace {

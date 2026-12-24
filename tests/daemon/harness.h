@@ -69,8 +69,10 @@ public:
         state->manifest = std::move(manifest);
         state->engine = std::make_unique<wcd::Engine>(wc::ConfigStore(root, state->schema), root,
                                                       state->manifest.peripherals);
+        state->upload.reset();
         state->istate = std::make_unique<wc::IstateClient>(istate.socket());
         state->settings = std::make_unique<wcd::Settings>(*state->istate);
+        state->upload = std::make_unique<wcd::UpdateUpload>(*state->istate);
         if (systemd) state->systemd = std::move(systemd);
         istate.configs["networkd"] = "{interfaces: [], dns: {servers: []}}";
         put(dir / "static/index.html", "<html>index</html>");

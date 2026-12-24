@@ -103,11 +103,12 @@ WC_HANDLER(pair);
 WC_HANDLER(unpair);
 }  // namespace hq
 namespace updates {
-WC_HANDLER(slots);
-WC_HANDLER(install);
-WC_HANDLER(upload);
-WC_HANDLER(confirm);
-WC_HANDLER(reboot_to_apply);
+WC_HANDLER(status);
+WC_HANDLER(action);
+WC_HANDLER(upload_start);
+WC_HANDLER(upload_piece);
+WC_HANDLER(upload_status);
+WC_HANDLER(upload_cancel);
 WC_HANDLER(get_ota);
 WC_HANDLER(put_ota);
 WC_HANDLER(ota_check);

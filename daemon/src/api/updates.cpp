@@ -1,6 +1,4 @@
-#include <unistd.h>
-
-#include <fstream>
+#include <algorithm>
 
 #include "api.h"
 #include "wc/applier.h"
@@ -10,58 +8,32 @@
 namespace wcd::api::updates {
 namespace {
 
-ApiError map_update(const wc::UpdateError& e) {
-    using K = wc::UpdateError::Kind;
-    std::string what = e.what();
-    if (e.kind() == K::Incompatible) {
-        // "bundle incompatible: bundle platform "x" != device "y""
-        std::vector<std::string> quoted;
-        for (std::size_t a = what.find('"'); a != std::string::npos;) {
-            const auto b = what.find('"', a + 1);
-            if (b == std::string::npos) break;
-            quoted.push_back(what.substr(a + 1, b - a - 1));
-            a = what.find('"', b + 1);
-        }
-        if (quoted.size() == 2)
-            return ApiError::conflict("incompatible: bundle " + quoted[0] + " != device " +
-                                      quoted[1]);
-        return ApiError::conflict(what);
-    }
-    if (e.kind() == K::Signature) {
-        const std::string prefix = "signature verification failed: ";
-        return ApiError::bad_request(starts_with(what, prefix) ? what.substr(prefix.size()) : what);
-    }
-    return ApiError::engine(what);
-}
-
-template <class F>
-auto backend(F&& f) {
-    try {
-        return f();
-    } catch (const wc::UpdateError& e) {
-        throw map_update(e);
-    }
-}
-
-Response install_from_path(Ctx& c, const std::string& bundle_path) {
-    // rauc would read a leading '-' as an option.
-    if (starts_with(bundle_path, "-")) throw ApiError::bad_request("invalid bundle path");
-    auto& be = *c.app.update_backend;
-    const auto manifest = backend([&] { return be.verify_bundle(bundle_path); });
-    Json stages = Json::array();
-    backend([&] {
-        be.install(bundle_path, [&](const wc::InstallProgress& p) { stages.push_back(Json(p)); });
-        return 0;
-    });
-    c.audit("updates.install", manifest.platform + " v" + manifest.version);
-    return json_response(
-        {{"manifest", Json(manifest)}, {"stages", stages}, {"reboot_to_apply", true}});
-}
-
 Json fetch_json_text(const std::string& url) {
     // "--" keeps a configured URL from being read as a curl option.
     return wc::run_cmd("curl",
                        {"--fail", "--silent", "--show-error", "--max-time", "10", "--", url});
+}
+
+// What the update service reports; nothing is filled in when it cannot answer.
+Json status_json(const Ctx& c) {
+    instr::istate::UpdateStatus s;
+    try {
+        s = c.app.istate->update_status();
+    } catch (const wc::IstateError& e) {
+        s.set_available(false);
+        s.set_error(e.what());
+    }
+    Json slots = Json::array();
+    if (s.available())
+        for (const auto& slot : s.slots())
+            slots.push_back({{"name", slot.name()},
+                             {"os_version", slot.os_version()},
+                             {"health", slot.health()},
+                             {"running", slot.running()},
+                             {"next_boot", slot.next_boot()}});
+    return {{"available", s.available()}, {"error", s.error()},     {"slots", slots},
+            {"phase", s.phase()},         {"percent", s.percent()}, {"package_id", s.package_id()},
+            {"detail", s.detail()}};
 }
 
 Json member_or_null(const Json& j, const char* key) {
@@ -86,71 +58,76 @@ void redact_secrets(wc::Config& cfg, const wc::Schema& schema) {
     }
 }
 
-Response slots(Ctx& c) {
-    return json_response(wc::encode(backend([&] { return c.app.update_backend->slots(); })));
+Response status(Ctx& c) { return json_response(status_json(c)); }
+
+Response action(Ctx& c) {
+    const auto f = c.body_strings({"action", "package_id"});
+    c.require_admin("updates.action");
+    static const std::vector<std::string> known = {"install", "cancel",   "reboot",
+                                                   "confirm", "rollback", "discard"};
+    if (std::find(known.begin(), known.end(), f[0]) == known.end())
+        throw ApiError::bad_request("unknown update action");
+    const auto ack = c.app.istate->update_action(f[0], f[1], c.user);
+    if (!ack.ok())
+        throw ApiError::engine(ack.message().empty() ? "the update service refused: " + ack.code()
+                                                     : ack.message());
+    c.audit("updates." + f[0], f[1]);
+    return json_response({{"ok", true}});
 }
 
-Response install(Ctx& c) {
-    const auto path = c.body_strings({"bundle_path"})[0];
-    c.require_admin("updates.install");
-    return install_from_path(c, path);
-}
-
-Response upload(Ctx& c) {
+Response upload_start(Ctx& c) {
+    const Json body = c.body_json();
     c.require_admin("updates.upload");
-    const auto dir = c.root().webconfig_dir() / "uploads";
-    wc::make_dirs(dir);
-    std::string stem;
-    const auto q = parse_query(c.req.query);
-    if (const auto it = q.find("name"); it != q.end()) {
-        for (const char ch : it->second)
-            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
-                ch == '.' || ch == '-' || ch == '_')
-                stem += ch;
-        if (stem.empty()) throw ApiError::bad_request("name must be non-empty and safe");
-    } else {
-        stem = wc::hex_encode(wc::random_bytes(16));
-    }
-    const auto path = dir / (stem + ".raucb");
-    struct Remove {
-        const wc::fs::path& p;
-        ~Remove() {
-            std::error_code ec;
-            wc::fs::remove(p, ec);
-        }
-    } cleanup{path};
-    if (c.req.body.size() > kUploadLimit)
-        throw ApiError::bad_request("bundle exceeds " + std::to_string(kUploadLimit) +
-                                    " byte limit");
-    {
-        std::ofstream f(path, std::ios::binary | std::ios::trunc);
-        f.write(c.req.body.data(), static_cast<std::streamsize>(c.req.body.size()));
-        if (!f.flush()) {
-            spdlog::error("cannot write uploaded bundle to {}", path.string());
-            throw ApiError::internal();
-        }
-    }
-    return install_from_path(c, path.string());
+    if (!body.is_object() || !body.contains("filename") || !body["filename"].is_string() ||
+        !body.contains("size_bytes") || !body["size_bytes"].is_number_unsigned())
+        throw ApiError::bad_request("filename and size_bytes required");
+    const auto name = body["filename"].get<std::string>();
+    const auto size = body["size_bytes"].get<std::uint64_t>();
+    const bool plain = std::none_of(name.begin(), name.end(), [](char ch) {
+        return static_cast<unsigned char>(ch) < 0x20 || ch == '/' || ch == '\\' || ch == 0x7f;
+    });
+    if (name.empty() || name.size() > 255 || !plain)
+        throw ApiError::bad_request("invalid file name");
+    if (size == 0) throw ApiError::bad_request("the file is empty");
+    const auto id = c.app.upload->start(name, size, c.user);
+    c.audit("updates.upload", name);
+    return json_response({{"upload_id", id}, {"piece_bytes", kUploadPiece}});
 }
 
-Response reboot_to_apply(Ctx& c) {
-    c.require_admin("updates.reboot_to_apply");
-    c.audit("updates.reboot_to_apply");
-    backend([&] {
-        c.app.update_backend->reboot_to_apply();
-        return 0;
-    });
-    return json_response({{"rebooting", true}});
+Response upload_piece(Ctx& c) {
+    c.require_admin("updates.upload");
+    const std::string offset = c.required_query("offset");
+    if (offset.empty() || offset.size() > 15 ||
+        offset.find_first_not_of("0123456789") != std::string::npos)
+        throw ApiError::bad_request("invalid offset");
+    return json_response(
+        {{"received", c.app.upload->put(c.params[0], std::stoull(offset), c.req.body)}});
 }
 
-Response confirm(Ctx& c) {
-    c.require_admin("updates.confirm");
-    backend([&] {
-        c.app.update_backend->mark_good();
-        return 0;
-    });
-    c.audit("updates.confirm", "mark-good");
-    return json_response({{"confirmed", true}});
+Response upload_status(Ctx& c) {
+    c.require_admin("updates.upload");
+    using State = UpdateUpload::State;
+    const auto p = c.app.upload->progress(c.params[0]);
+    const char* state = p.state == State::Receiving  ? "receiving"
+                        : p.state == State::Checking ? "checking"
+                        : p.state == State::Done     ? "done"
+                                                     : "failed";
+    Json out = {{"state", state}, {"received", p.received}, {"size", p.size}, {"error", p.error}};
+    if (p.state == State::Done) {
+        out["package_id"] = p.reply.package_id();
+        out["version"] = p.reply.version();
+        out["signature_valid"] = p.reply.signature_valid();
+        out["compatible"] = p.reply.compatible();
+        out["warnings"] = Json::array();
+        for (const auto& w : p.reply.warnings()) out["warnings"].push_back(w);
+    }
+    return json_response(out);
+}
+
+Response upload_cancel(Ctx& c) {
+    c.require_admin("updates.upload");
+    c.app.upload->cancel(c.params[0]);
+    return json_response({{"cancelled", true}});
 }
 
 Response get_ota(Ctx& c) { return json_response(Json(c.engine().load().updates.ota)); }
@@ -307,12 +284,6 @@ Response restore(Ctx& c) {
 Response diagnostics(Ctx& c) {
     auto cfg = c.engine().load();
     redact_secrets(cfg, c.app.schema);
-    std::vector<wc::SlotStatus> slot_list;
-    try {
-        slot_list = c.app.update_backend->slots();
-    } catch (const wc::UpdateError&) {
-        // reported as empty
-    }
     std::vector<wc::AuditEntry> audit;
     std::vector<wc::AlertEvent> history;
     try {
@@ -335,7 +306,7 @@ Response diagnostics(Ctx& c) {
     };
     return json_response(
         {{"config", Json(cfg)},
-         {"slots", wc::encode(slot_list)},
+         {"update", status_json(c)},
          {"audit", wc::encode(audit)},
          {"dmesg", output("dmesg", {"--ctime"})},
          {"journal", output("journalctl", {"-n", "200", "--no-pager", "--no-hostname"})},

@@ -22,6 +22,10 @@ if(TARGET webconfig_app)
 endif()
 
 if(TARGET webconfigd)
+  add_executable(fake_istate_server fake_istate_server.cpp)
+  target_compile_definitions(fake_istate_server PRIVATE WEBCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  target_link_libraries(fake_istate_server PRIVATE webconfig_engine webconfig_istate)
   add_test(NAME transport
-    COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/transport_test.sh $<TARGET_FILE:webconfigd> ${PROJECT_SOURCE_DIR})
+    COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/transport_test.sh $<TARGET_FILE:webconfigd> ${PROJECT_SOURCE_DIR}
+      $<TARGET_FILE:fake_istate_server>)
 endif()

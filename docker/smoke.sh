@@ -19,12 +19,10 @@ $c -w ' %{http_code}\n' -X POST $s/api/v1/settings/confirm
 $c -w ' %{http_code}\n' -X POST -H "x-csrf-token: $tok" $s/api/v1/settings/confirm
 echo "head:"; $c -I $s/api/v1/system | head -3
 echo "events:"; timeout 5 $c -N $s/api/v1/events
-echo "anon upload (should be refused before the body is sent):"
+echo "anon body (should be refused before it is sent):"
 head -c 20000000 /dev/zero >/tmp/big
 curl -sk -m 10 -H 'Expect: 100-continue' -w ' %{http_code} sent=%{size_upload}\n' --data-binary @/tmp/big -X POST $s/api/v1/updates/upload
-echo "oversize install:"; $c -w ' %{http_code}\n' --data-binary @/tmp/big -X POST $s/api/v1/updates/install
-echo "authed upload:"; echo '{"platform":"zion","version":"2"}' >/dev/null
-$c -w ' %{http_code}\n' -H "x-csrf-token: $tok" --data-binary @/tmp/big -X POST "$s/api/v1/updates/upload?name=t"
+echo "update status without istate:"; $c -w ' %{http_code}\n' $s/api/v1/updates/status
 echo "big json body:"; head -c 300000 /dev/zero | tr '\0' ' ' >/tmp/ws; echo '{"hostname":"big"}' >>/tmp/ws
 $c -w ' %{http_code}\n' -X PUT -H "x-csrf-token: $tok" -H 'content-type: application/json' --data-binary @/tmp/ws $s/api/v1/system | head -c 200; echo
 echo "after:"; $c -o /dev/null -w '%{http_code}\n' $s/api/v1/system/info

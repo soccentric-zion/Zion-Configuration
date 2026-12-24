@@ -68,7 +68,7 @@ export async function render(api, store) {
     const problem = el('p', { class: 'error-text', role: 'alert', hidden: true });
 
     const pairCard = Card({ title: 'Pair with HQ' },
-        el('div', { 'data-no-dirty': '' }, endpoint.wrap, token.wrap, ca.wrap, problem,
+        el('div', { class: 'stack', 'data-no-dirty': '' }, endpoint.wrap, token.wrap, ca.wrap, problem,
             el('div', { class: 'step-actions' }, Button({
                 onClick: async () => {
                     problem.hidden = true;

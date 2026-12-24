@@ -78,11 +78,12 @@ const std::vector<Route>& routes() {
         {"GET", "/hq/link", a::hq::link},
         {"POST", "/hq/pair", a::hq::pair, 64 * 1024},
         {"POST", "/hq/unpair", a::hq::unpair},
-        {"GET", "/updates/slots", a::updates::slots},
-        {"POST", "/updates/install", a::updates::install, 4 * 1024},
-        {"POST", "/updates/upload", a::updates::upload, kUploadLimit},
-        {"POST", "/updates/confirm", a::updates::confirm},
-        {"POST", "/updates/reboot-to-apply", a::updates::reboot_to_apply},
+        {"GET", "/updates/status", a::updates::status},
+        {"POST", "/updates/action", a::updates::action, 4 * 1024},
+        {"POST", "/updates/upload", a::updates::upload_start, 4 * 1024},
+        {"PUT", "/updates/upload/:", a::updates::upload_piece, kUploadPiece},
+        {"GET", "/updates/upload/:", a::updates::upload_status},
+        {"DELETE", "/updates/upload/:", a::updates::upload_cancel},
         {"GET", "/updates/ota", a::updates::get_ota},
         {"PUT", "/updates/ota", a::updates::put_ota},
         {"GET", "/updates/ota/check", a::updates::ota_check},
@@ -667,12 +668,12 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     } catch (const std::exception& e) {
         spdlog::error("cannot remove settings of an older version: {}", e.what());
     }
-    state->update_backend = make_update_backend(root);
     state->systemd = make_systemd(root);
     const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
     state->istate = std::make_unique<wc::IstateClient>(
         socket ? std::string(socket) : root.join(wc::kIstateSocket).string());
     state->settings = std::make_unique<Settings>(*state->istate);
+    state->upload = std::make_unique<UpdateUpload>(*state->istate);
     return state;
 }
 
@@ -682,22 +683,7 @@ std::optional<Response> App::check_headers(const Request& req, std::size_t conte
     const Match m = sub ? match_route(req.method, *sub) : Match{};
     if (m.route) limit = m.route->body_limit;
     std::optional<Response> out;
-    if (m.route && m.route->handler == api::updates::upload) {
-        // Only an authenticated admin may make us buffer a large body.
-        Response r = guarded([&] {
-            const auto auth = authenticate(*state_, req);
-            check_csrf(req, auth.id);
-            Ctx c{*state_, req};
-            c.role = wc::parse_role(auth.session.role);
-            c.require_admin("updates.upload");
-            return Response{};
-        });
-        if (r.status != 200) out = std::move(r);
-        if (!out && content_length > limit)
-            out = error_response(400, "bundle exceeds " + std::to_string(limit) + " byte limit");
-    } else if (content_length > limit) {
-        out = text_response(413, "length limit exceeded");
-    }
+    if (content_length > limit) out = text_response(413, "length limit exceeded");
     if (out) out->headers["strict-transport-security"] = "max-age=31536000";
     return out;
 }
@@ -744,8 +730,7 @@ Response App::dispatch(const Request& req) {
     for (const auto& p : m.params)
         if (!valid_utf8(p)) throw Rejection(400, "Invalid UTF-8 in path parameter");
     c.params = std::move(m.params);
-    if (req.body.size() > m.route->body_limit && m.route->handler != api::updates::upload)
-        throw Rejection(413, "length limit exceeded");
+    if (req.body.size() > m.route->body_limit) throw Rejection(413, "length limit exceeded");
     return m.route->handler(c);
 }
 

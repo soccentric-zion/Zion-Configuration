@@ -99,6 +99,8 @@ void serve(App& app, const ServerOptions& options) {
     // own threads.
     static trantor::ConcurrentTaskQueue api_queue(1, "api");
     static trantor::ConcurrentTaskQueue slow_queue(4, "slow");
+    // A piece of an update waits here until istate has taken the one before.
+    static trantor::ConcurrentTaskQueue upload_queue(1, "upload");
 
     const std::uint16_t tls_port = options.tls_port;
     // Redirect plain HTTP, and refuse unwanted bodies, before they are read.
@@ -131,7 +133,9 @@ void serve(App& app, const ServerOptions& options) {
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
         const bool slow = req->path() == "/api/v1/auth/login" || req->path() == "/api/v1/hq/pair";
-        auto& queue = slow ? slow_queue : api_queue;
+        const bool piece =
+            req->method() == drogon::Put && req->path().rfind("/api/v1/updates/upload/", 0) == 0;
+        auto& queue = piece ? upload_queue : slow ? slow_queue : api_queue;
         queue.runTaskInQueue(
             [&app, req, done = std::move(done)] { done(convert(app, app.handle(convert(req)))); });
     };
@@ -154,8 +158,8 @@ void serve(App& app, const ServerOptions& options) {
     // Drogon buffers large bodies to files here.
     const auto spool = app.state().engine->sysroot.webconfig_dir() / "spool";
     server.setUploadPath(spool.string());
-    server.setClientMaxBodySize(kUploadLimit + 4096);
-    server.setClientMaxMemoryBodySize(256 * 1024);
+    server.setClientMaxBodySize(8 * 1024 * 1024 + 4096);  // the largest route limit
+    server.setClientMaxMemoryBodySize(kUploadPiece);      // update pieces never touch the disk
     server.setThreadNum(1);
     server.enableRequestStream();
     server.enableServerHeader(false);

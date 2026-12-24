@@ -11,6 +11,7 @@
 #include "http.h"
 #include "settings.h"
 #include "setup_code.h"
+#include "upload.h"
 #include "wc/alert.h"
 #include "wc/applier.h"
 #include "wc/audit.h"
@@ -23,7 +24,6 @@
 namespace wcd {
 
 constexpr int kMaxSseConnections = 8;
-constexpr std::size_t kUploadLimit = 512u * 1024 * 1024;
 
 struct Session {
     std::string username;
@@ -103,10 +103,10 @@ struct AppState {
     wc::BoardManifest manifest;
     std::unique_ptr<wc::AuditLog> audit;
     wc::AlertEngine alert_engine;  // used only by the alert timer
-    std::unique_ptr<wc::UpdateBackend> update_backend;
     std::unique_ptr<Systemd> systemd;
     std::unique_ptr<wc::IstateClient> istate;  // the device service; connects on use
     std::unique_ptr<Settings> settings;        // device settings, through istate
+    std::unique_ptr<UpdateUpload> upload;      // uses istate
     wc::fs::path users_path;
     std::unique_ptr<SetupCode> setup_code;
     LoginThrottle login_throttle;
@@ -130,7 +130,7 @@ public:
     // Synchronous; never throws.
     Response handle(const Request& req);
     // Decides from headers alone whether a request body is worth receiving:
-    // size limits, and authentication before a firmware upload is buffered.
+    // the size limit of its route.
     std::optional<Response> check_headers(const Request& req, std::size_t content_length);
     AppState& state() { return *state_; }
     // One alert evaluation pass.

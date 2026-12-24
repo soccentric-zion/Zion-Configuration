@@ -100,16 +100,4 @@ std::unique_ptr<Systemd> make_systemd(const wc::Sysroot& root) {
     return std::make_unique<MockSystemd>();
 }
 
-std::unique_ptr<wc::UpdateBackend> make_update_backend(const wc::Sysroot& root) {
-    const bool real = root.is_real_root();
-    const bool rauc = wc::run_process("rauc", {"--version"}).started;
-    if (real && rauc) return std::make_unique<wc::RaucUpdateBackend>();
-    if (real)
-        spdlog::warn(
-            "real root but rauc is unavailable — falling back to a mock update backend "
-            "with fabricated slot data; OS update status/install will not reflect reality");
-    return std::make_unique<wc::MockUpdateBackend>(std::vector<wc::SlotStatus>{
-        {"A", "1.0.0", true, true, "good"}, {"B", "0.9.0", false, false, "unknown"}});
-}
-
 }  // namespace wcd

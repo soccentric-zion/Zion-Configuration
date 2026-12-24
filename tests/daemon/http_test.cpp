@@ -396,38 +396,6 @@ TEST(System, LastAdminAndGroups) {
     EXPECT_EQ(h.send("DELETE", "/api/v1/system/groups/field-techs", a2).status, 200);
 }
 
-TEST(Updates, UploadIsWrittenInstalledAndRemoved) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    const auto bundle = h.data("uploads/test-bundle.raucb");
-    test::put(bundle.string() + ".manifest.json",
-              R"({"platform":"zion","variant":null,"version":"2.0.0","description":"test"})");
-    const auto r = h.send("POST", "/api/v1/updates/upload?name=test-bundle", admin,
-                          "fake rauc bundle contents", "application/octet-stream");
-    ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_EQ(r.json()["manifest"]["version"], "2.0.0");
-    EXPECT_EQ(r.json()["reboot_to_apply"], true);
-    EXPECT_TRUE(has(h.audit(admin), "updates.install"));
-    EXPECT_FALSE(wc::fs::exists(bundle));
-}
-
-TEST(Updates, UploadHeaderCheckNeedsAdminAndBoundsSize) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    wcd::Request req;
-    req.method = "POST";
-    req.path = "/api/v1/updates/upload";
-    auto anonymous = h.app->check_headers(req, 1024);
-    ASSERT_TRUE(anonymous);
-    EXPECT_EQ(anonymous->status, 401);
-    req.cookies["id"] = admin.cookie.substr(3);
-    req.headers["x-csrf-token"] = admin.csrf;
-    EXPECT_FALSE(h.app->check_headers(req, 1024));
-    auto huge = h.app->check_headers(req, wcd::kUploadLimit + 1);
-    ASSERT_TRUE(huge);
-    EXPECT_EQ(huge->status, 400);
-}
-
 TEST(Limits, OversizedBodyRejected) {
     Harness h;
     const Client admin = h.boot_admin();
@@ -441,32 +409,197 @@ TEST(Limits, OversizedBodyRejected) {
     EXPECT_EQ(h.send("POST", "/api/v1/security/tls", admin, huge).status, 413);
 }
 
-TEST(Updates, ConfirmAndDiagnostics) {
+TEST(Updates, StatusIsWhatTheServiceReportsAndNeverInvented) {
     Harness h;
     const Client admin = h.boot_admin();
-    const auto r = h.send("POST", "/api/v1/updates/confirm", admin);
+    auto& u = h.istate.updates;
+    u.set_available(true);
+    u.set_phase("writing-rootfs");
+    u.set_percent(40);
+    u.set_package_id("p1");
+    auto* slot = u.add_slots();
+    slot->set_name("B");
+    slot->set_os_version("2.1.0");
+    slot->set_health("trial");
+    slot->set_running(true);
+    auto r = h.send("GET", "/api/v1/updates/status", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json(), wc::parse_json(R"({"available":true,"error":"","phase":"writing-rootfs",
+        "percent":40,"package_id":"p1","detail":"","slots":[{"name":"B","os_version":"2.1.0",
+        "health":"trial","running":true,"next_boot":false}]})"));
+    u.set_available(false);
+    u.set_error("OTA agent unreachable");
+    r = h.send("GET", "/api/v1/updates/status", admin);
+    EXPECT_EQ(r.json()["available"], false);
+    EXPECT_EQ(r.json()["error"], "OTA agent unreachable");
+    EXPECT_TRUE(r.json()["slots"].empty());
+    h.istate.stop();
+    r = h.send("GET", "/api/v1/updates/status", admin);
     EXPECT_EQ(r.status, 200);
-    EXPECT_EQ(r.body, R"({"confirmed":true})");
-    EXPECT_TRUE(has(h.audit(admin), "updates.confirm"));
+    EXPECT_EQ(r.json()["available"], false);
+    EXPECT_FALSE(r.json()["error"].get<std::string>().empty());
+    EXPECT_TRUE(r.json()["slots"].empty());
+}
+
+TEST(Updates, ActionsReachTheServiceAndReportRefusal) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const auto act = [&](const Client& who, const char* action) {
+        return h.send("POST", "/api/v1/updates/action", who,
+                      Json{{"action", action}, {"package_id", "p1"}});
+    };
+    for (const char* a : {"install", "cancel", "reboot", "confirm", "rollback", "discard"})
+        EXPECT_EQ(act(admin, a).status, 200) << a;
+    ASSERT_EQ(h.istate.update_actions.size(), 6u);
+    EXPECT_EQ(h.istate.update_actions[0].action(), "install");
+    EXPECT_EQ(h.istate.update_actions[0].package_id(), "p1");
+    EXPECT_EQ(h.istate.update_actions[0].actor(), "admin");
+    EXPECT_TRUE(has(h.audit(admin), "updates.rollback"));
+    EXPECT_EQ(act(admin, "format").status, 400);
+    add_user(h, admin, "tech", "operator");
+    EXPECT_EQ(act(h.login("tech"), "install").status, 403);
+    EXPECT_EQ(h.istate.update_actions.size(), 6u);
+    h.istate.on_update_action = [](const instr::istate::UpdateActionRequest&,
+                                   instr::common::Ack& out) {
+        out.set_ok(false);
+        out.set_message("slot is in trial");
+        return grpc::Status::OK;
+    };
+    const auto r = act(admin, "install");
+    EXPECT_EQ(r.status, 422);
+    EXPECT_EQ(r.json()["error"], "slot is in trial");
+}
+
+namespace {
+
+struct Uploader {
+    Harness h;
+    Client admin = h.boot_admin();
+    std::string id;
+    test::Reply start(std::size_t size) {
+        const auto r = h.send("POST", "/api/v1/updates/upload", admin,
+                              Json{{"filename", "os.swu"}, {"size_bytes", size}});
+        if (r.status == 200) id = r.json()["upload_id"];
+        return r;
+    }
+    test::Reply put(std::size_t offset, const std::string& piece) {
+        return h.send("PUT", "/api/v1/updates/upload/" + id + "?offset=" + std::to_string(offset),
+                      admin, piece, "application/octet-stream");
+    }
+    Json wait() {
+        for (int i = 0; i < 500; ++i) {
+            const Json j = h.send("GET", "/api/v1/updates/upload/" + id, admin).json();
+            if (j["state"] == "done" || j["state"] == "failed") return j;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return {};
+    }
+};
+
+}  // namespace
+
+TEST(Updates, UploadStreamsPiecesToTheService) {
+    Uploader u;
+    u.h.istate.upload_reply.set_ok(true);
+    u.h.istate.upload_reply.set_package_id("p1");
+    u.h.istate.upload_reply.set_version("2.1.0");
+    u.h.istate.upload_reply.set_signature_valid(true);
+    u.h.istate.upload_reply.add_warnings("same version");
+    std::string data;
+    for (std::size_t i = 0; data.size() < 3 * wcd::kUploadPiece + 1000; ++i)
+        data += std::to_string(i) + ",";
+    const auto started = u.start(data.size());
+    ASSERT_EQ(started.status, 200) << started.body;
+    const std::size_t step = started.json()["piece_bytes"];
+    for (std::size_t at = 0; at < data.size(); at += step) {
+        const auto r = u.put(at, data.substr(at, step));
+        ASSERT_EQ(r.status, 200) << r.body;
+        EXPECT_EQ(u.put(at, data.substr(at, step)).status, 200) << "a repeated piece";
+    }
+    const Json done = u.wait();
+    EXPECT_EQ(done["state"], "done") << done;
+    EXPECT_EQ(done["package_id"], "p1");
+    EXPECT_EQ(done["signature_valid"], true);
+    EXPECT_EQ(done["compatible"], false);
+    EXPECT_EQ(done["warnings"][0], "same version");
+    EXPECT_TRUE(u.h.istate.upload_data == data);
+    EXPECT_EQ(u.h.istate.upload_header.filename(), "os.swu");
+    EXPECT_EQ(u.h.istate.upload_header.size_bytes(), data.size());
+    EXPECT_EQ(u.h.istate.upload_header.actor(), "admin");
+    EXPECT_FALSE(wc::fs::exists(u.h.data("uploads"))) << "nothing may be stored here";
+}
+
+TEST(Updates, UploadRefusalsAndCancel) {
+    Uploader u;
+    EXPECT_EQ(u.start(0).status, 400);
+    EXPECT_EQ(u.h.send("POST", "/api/v1/updates/upload", u.admin,
+                       Json{{"filename", "../x"}, {"size_bytes", 1}})
+                  .status,
+              400);
+    ASSERT_EQ(u.start(100).status, 200);
+    EXPECT_EQ(u.start(100).status, 409) << "one at a time";
+    EXPECT_EQ(u.put(5, "x").status, 409);
+    EXPECT_EQ(u.put(0, std::string(101, 'x')).status, 400);
+    EXPECT_EQ(u.put(0, std::string(wcd::kUploadPiece + 1, 'x')).status, 413);
+    EXPECT_EQ(u.h.send("PUT", "/api/v1/updates/upload/nope?offset=0", u.admin, "x").status, 404);
+    EXPECT_EQ(u.h.send("PUT", "/api/v1/updates/upload/" + u.id + "?offset=0", {}, "x").status, 401);
+    EXPECT_EQ(u.put(0, "0123456789").status, 200);
+    EXPECT_EQ(u.h.send("DELETE", "/api/v1/updates/upload/" + u.id, u.admin).status, 200);
+    EXPECT_EQ(u.wait()["error"], "the upload was cancelled");
+    // The next one can start as soon as the old call has ended.
+    int status = 0;
+    for (int i = 0; i < 200 && status != 200; ++i) {
+        status = u.start(4).status;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_EQ(status, 200);
+}
+
+TEST(Updates, UploadStopsWhenTheServiceRefusesOrIsAway) {
+    Uploader u;
+    u.h.istate.on_upload_chunk = [](std::size_t) {
+        return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT, "not enough staging space");
+    };
+    const std::string piece(wcd::kUploadPiece, 'x');
+    ASSERT_EQ(u.start(100 * piece.size()).status, 200);
+    std::size_t sent = 0;
+    test::Reply r;
+    do {
+        r = u.put(sent * piece.size(), piece);
+    } while (r.status == 200 && ++sent < 100);
+    EXPECT_EQ(r.status, 422) << r.body;
+    EXPECT_TRUE(has(r.body, "not enough staging space")) << r.body;
+    EXPECT_LT(sent, 20u);
+    u.h.istate.stop();
+    ASSERT_EQ(u.start(10).status, 200);
+    EXPECT_EQ(u.wait()["state"], "failed");
+}
+
+TEST(Updates, UploadEndsWhenTheBrowserGoesAway) {
+    test::FakeIstate hub;
+    wc::IstateClient client(hub.socket());
+    wcd::UpdateUpload upload(client, std::chrono::seconds(1));
+    const auto id = upload.start("os.swu", 100, "admin");
+    upload.put(id, 0, "abc");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    EXPECT_EQ(upload.progress(id).state, wcd::UpdateUpload::State::Failed);
+    EXPECT_NO_THROW(upload.start("os.swu", 100, "admin"));
+}
+
+TEST(Updates, Diagnostics) {
+    Harness h;
+    const Client admin = h.boot_admin();
     const auto diag = h.send("GET", "/api/v1/updates/diagnostics", admin);
     ASSERT_EQ(diag.status, 200);
-    for (const char* k : {"journal", "network", "slots", "dmesg", "alert_history", "audit"})
+    for (const char* k : {"journal", "network", "update", "dmesg", "alert_history", "audit"})
         EXPECT_TRUE(diag.json().contains(k)) << k;
 }
 
-TEST(Updates, InstallOtaBackupRestore) {
+TEST(Updates, OtaBackupRestore) {
     Harness h;
     const Client admin = h.boot_admin();
-    const auto bundle = h.dir / "staged.raucb";
-    test::put(bundle, "fake bundle");
-    test::put(bundle.string() + ".manifest.json",
-              R"({"platform":"zion","variant":null,"version":"9.9.9","description":"t"})");
-    auto r =
-        h.send("POST", "/api/v1/updates/install", admin, Json{{"bundle_path", bundle.string()}});
-    ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_EQ(r.json()["manifest"]["version"], "9.9.9");
     EXPECT_EQ(h.send("GET", "/api/v1/updates/ota", admin).status, 200);
-    r = h.send(
+    auto r = h.send(
         "PUT", "/api/v1/updates/ota", admin,
         Json{
             {"enabled", true}, {"server_url", "https://ota.example/check"}, {"auto_apply", false}});

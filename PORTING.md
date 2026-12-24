@@ -51,7 +51,7 @@ the typed config model.
 | `webconfigd` main, bootstrap, state, routes, auth, csrf, error | `daemon/src/main.cpp`, `app.cpp`, `http.h` |
 | server | `daemon/src/server.cpp` |
 | tls | `daemon/src/tls.cpp` |
-| systemd, update_backend | `daemon/src/backends.cpp` |
+| systemd | `daemon/src/backends.cpp` |
 | jobs, alert_dispatch | `daemon/src/jobs.cpp` |
 | api/* | `daemon/src/api/*` |
 | unit and HTTP tests | `tests/engine`, `tests/daemon` |
@@ -59,8 +59,7 @@ the typed config model.
 ## Verification done
 
 - 130 GoogleTest cases pass, also under AddressSanitizer and UBSan. They cover
-  the behaviour of the Rust tests, merged, not one C++ case per Rust test. The
-  one-line "degraded update backend" predicate has no test of its own.
+  the behaviour of the Rust tests, merged, not one C++ case per Rust test.
 - Both daemons were run on identical fake sysroots with about 200 identical
   requests. Remaining differences: wording of body/query parse errors, a file
   path added to two error messages, random key material, and the restore case
@@ -73,7 +72,7 @@ the typed config model.
 
 ## Not verified
 
-Real hardware (networkd, RAUC, D-Bus/polkit, GPIO, CAN, serial), BitBake builds
+Real hardware (networkd, D-Bus/polkit, GPIO, CAN, serial), BitBake builds
 of the recipes (now in `meta-zion`), arm64/armv7 images, and the web frontend in a browser.
 
 ## Behaviour that differs on purpose

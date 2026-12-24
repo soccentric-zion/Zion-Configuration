@@ -1,4 +1,4 @@
-// systemd access and update-backend selection.
+// systemd access.
 #pragma once
 #include <memory>
 #include <stdexcept>
@@ -6,7 +6,6 @@
 
 #include "wc/json_util.h"
 #include "wc/sysroot.h"
-#include "wc/update.h"
 
 namespace wcd {
 
@@ -50,7 +49,5 @@ public:
 
 // The real client on a live root with a reachable system bus, else the mock.
 std::unique_ptr<Systemd> make_systemd(const wc::Sysroot& root);
-// RAUC on a live root that has it, else a mock with two example slots.
-std::unique_ptr<wc::UpdateBackend> make_update_backend(const wc::Sysroot& root);
 
 }  // namespace wcd

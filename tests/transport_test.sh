@@ -1,6 +1,6 @@
 #!/bin/sh
 # The real daemon over real sockets: what the port that is not TLS does.
-# usage: transport_test.sh <webconfigd> <source dir>
+# usage: transport_test.sh <webconfigd> <source dir> <fake_istate_server>
 set -u
 daemon=$1
 src=$2
@@ -35,8 +35,13 @@ stop() {
     kill $pid 2>/dev/null
     wait $pid 2>/dev/null
 }
+$3 >"$root/istate" 2>&1 &
+istate=$!
+trap 'stop; kill $istate' EXIT
+while ! [ -s "$root/istate" ]; do sleep 0.1; done
+WEBCONFIG_ISTATE_SOCKET=$(head -1 "$root/istate")
+export WEBCONFIG_ISTATE_SOCKET
 start
-trap stop EXIT
 
 p=http://127.0.0.1:$plain
 for method in GET HEAD POST PUT DELETE PATCH OPTIONS; do
@@ -78,6 +83,36 @@ expect "account kept" 200 "$(curl -sk -o /dev/null -w '%{http_code}' -H 'content
 curl -s --cacert "$data/cert.pem" --resolve "zion-test.local:$tls:127.0.0.1" -o /dev/null \
     "https://zion-test.local:$tls/" || fail "certificate does not verify for its own name"
 curl -s --cacert "$data/cert.pem" -o /dev/null "$s/" || fail "certificate does not verify by address"
+
+# An update package passes through without being stored or held in memory.
+curl -sk -c "$root/jar" -o /dev/null -H 'content-type: application/json' \
+    -d '{"username":"admin","password":"password1"}' "$s/api/v1/auth/login"
+csrf=$(curl -sk -b "$root/jar" "$s/api/v1/auth/whoami" | sed 's/.*"csrf":"\([0-9a-f]*\)".*/\1/')
+piece=524288
+count=80
+id=$(curl -sk -b "$root/jar" -H "x-csrf-token: $csrf" -H 'content-type: application/json' \
+    -d "{\"filename\":\"os.swu\",\"size_bytes\":$((piece * count))}" "$s/api/v1/updates/upload" |
+    sed 's/.*"upload_id":"\([0-9a-f]*\)".*/\1/')
+head -c $piece /dev/urandom >"$root/piece"
+rss() { sed -n 's/^VmRSS:[^0-9]*\([0-9]*\).*/\1/p' /proc/$pid/status; }
+before=$(rss)
+i=0
+while [ $i -lt $count ]; do
+    code=$(curl -sk -b "$root/jar" -H "x-csrf-token: $csrf" -o "$root/b" -w '%{http_code}' -T "$root/piece" \
+        "$s/api/v1/updates/upload/$id?offset=$((i * piece))")
+    [ "$code" = 200 ] || { fail "piece $i: $code $(cat "$root/b")"; break; }
+    i=$((i + 1))
+done
+grown=$(($(rss) - before))
+echo "memory: $before kB before the upload, $grown kB more after 40 MB"
+case $daemon in *asan*) ;; *) [ $grown -lt 12000 ] || fail "the upload is held in memory" ;; esac
+[ -z "$(find "$data" -type f -size +100k ! -name 'config.db*')" ] || fail "the upload is stored"
+for _ in $(seq 50); do
+    state=$(curl -sk -b "$root/jar" "$s/api/v1/updates/upload/$id")
+    case $state in *'"done"'* | *'"failed"'*) break ;; esac
+    sleep 0.1
+done
+case $state in *'"state":"done"'*) ;; *) fail "upload ended with: $state" ;; esac
 
 [ $failed = 0 ] || tail -20 "$root/log"
 exit $failed

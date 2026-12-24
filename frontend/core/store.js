@@ -99,23 +99,30 @@ export const Store = {
     } catch (_) { /* shown when a settings page loads */ }
   },
 
-  // Reconnect overlay: poll whoami until the daemon answers back (after a
-  // reboot / factory-reset / update-apply action).
+  // Reconnect overlay: wait until the device has gone away and answers again.
+  // Right after a reboot request it still answers for a few seconds.
   _reconnecting: false,
-  showReconnect() {
+  async showReconnect() {
     if (this._reconnecting) return;
     this._reconnecting = true;
-    document.getElementById('reconnect').hidden = false;
-    const h = setInterval(async () => {
+    const overlay = document.getElementById('reconnect');
+    const slow = document.getElementById('reconnect-slow');
+    overlay.hidden = false;
+    slow.hidden = true;
+    const began = Date.now();
+    let away = false;
+    for (;;) {
+      await new Promise(resolve => { setTimeout(resolve, 2000); });
       try {
-        await api.get('/api/v1/auth/whoami');
-        document.getElementById('reconnect').hidden = true;
-        clearInterval(h);
-        this._reconnecting = false;
-        if (this._onReconnected) this._onReconnected();
-      } catch (_) { /* still down */ }
-    }, 2000);
-    this.registerTimer(h);
+        // A device that is down often leaves requests hanging instead of failing.
+        const res = await fetch('/api/v1/auth/whoami', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        if (res.ok && (away || Date.now() - began > 90000)) break;
+      } catch (_) { away = true; }
+      slow.hidden = Date.now() - began < 180000;
+    }
+    overlay.hidden = true;
+    this._reconnecting = false;
+    if (this._onReconnected) this._onReconnected();
   },
   onReconnected(fn) { this._onReconnected = fn; },
 
