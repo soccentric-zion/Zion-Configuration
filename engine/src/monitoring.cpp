@@ -8,8 +8,6 @@
 #include <ctime>
 #include <sstream>
 
-#include "wc/process.h"
-
 namespace wc {
 namespace {
 
@@ -231,29 +229,15 @@ Vitals read_vitals(const Sysroot& root) {
     return v;
 }
 
-std::optional<std::uint8_t> parse_extcsd_life_time(const std::string& output) {
-    std::optional<std::uint8_t> worst;
-    for (const auto& line : lines(output)) {
-        if (line.find("LIFE_TIME_EST_TYP") == std::string::npos) continue;
-        const auto at = line.rfind("0x");
-        const std::string hex = at == std::string::npos ? line : line.substr(at + 2);
-        if (const auto v = number<std::uint8_t>(trim(hex), 16))
-            worst = worst ? std::max(*worst, *v) : *v;
-    }
-    return worst;
-}
-
 std::optional<std::uint8_t> read_emmc_wear(const Sysroot& root, const std::string& dev) {
-    for (const auto& path : {root.join("/sys/block/" + dev + "/device/life_time_estimate"),
-                             root.root() / "fake-extcsd" / dev}) {
-        if (const auto raw = try_read_file(path))
-            if (const auto v = number<std::uint8_t>(trim(*raw))) return v;
-    }
-    if (root.is_real_root()) {
-        const auto res = run_process("mmc", {"extcsd", "read", "/dev/" + dev});
-        if (res.ok()) return parse_extcsd_life_time(res.out);
-    }
-    return std::nullopt;
+    const auto raw = try_read_file(root.join("/sys/block/" + dev + "/device/life_time"));
+    if (!raw) return std::nullopt;
+    // Types A and B, such as "0x02 0x04"; 0 means that the chip does not say.
+    std::uint8_t worst = 0;
+    for (const auto& w : words(*raw))
+        if (w.rfind("0x", 0) == 0)
+            worst = std::max(worst, number<std::uint8_t>(w.substr(2), 16).value_or(0));
+    return worst ? std::optional(worst) : std::nullopt;
 }
 
 void to_json(Json& j, const Mount& v) {

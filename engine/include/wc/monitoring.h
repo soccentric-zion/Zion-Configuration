@@ -61,7 +61,5 @@ Vitals read_vitals(const Sysroot& root);
 // Certificates whose not_after does not start with a valid YYYY-MM-DD are skipped.
 std::vector<CertExpiry> cert_expiries(const std::vector<CertMeta>& certs, std::uint64_t now_secs);
 std::optional<std::uint8_t> read_emmc_wear(const Sysroot& root, const std::string& dev);
-// Worst LIFE_TIME_EST_TYP value in `mmc extcsd read` output.
-std::optional<std::uint8_t> parse_extcsd_life_time(const std::string& output);
 
 }  // namespace wc

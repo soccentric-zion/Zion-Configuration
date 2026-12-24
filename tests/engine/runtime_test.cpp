@@ -204,15 +204,15 @@ TEST(Monitoring, HwmonAndThrottle) {
 }
 TEST(Monitoring, EmmcWear) {
     TempDir d;
-    test::put(d / "fake-extcsd/mmcblk0", "8\n");
-    EXPECT_EQ(wc::read_emmc_wear(d.sysroot(), "mmcblk0"), 8);
+    const auto wear = [&](const char* text) {
+        test::put(d / "sys/block/mmcblk0/device/life_time", text);
+        return wc::read_emmc_wear(d.sysroot(), "mmcblk0");
+    };
+    EXPECT_EQ(wear("0x02 0x04\n"), 4);
+    EXPECT_EQ(wear("0x0b 0x01\n"), 11);
+    EXPECT_FALSE(wear("0x00 0x00\n"));
+    EXPECT_FALSE(wear("unexpected\n"));
     EXPECT_FALSE(wc::read_emmc_wear(d.sysroot(), "mmcblk9"));
-    EXPECT_EQ(wc::parse_extcsd_life_time("Extended CSD rev 1.7 (MMC 5.0)\n"
-                                         "life time A [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_A]: 0x02\n"
-                                         "life time B [EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_B]: 0x04\n"
-                                         "Pre EOL information [EXT_CSD_PRE_EOL_INFO]: 0x01\n"),
-              4);
-    EXPECT_FALSE(wc::parse_extcsd_life_time("Extended CSD rev 1.7 (MMC 5.0)\n"));
 }
 TEST(Monitoring, CertExpiries) {
     const auto out = wc::cert_expiries({{"far", "ca", "x", "2026-12-31"},
