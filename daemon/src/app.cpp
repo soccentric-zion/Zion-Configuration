@@ -379,6 +379,8 @@ Response guarded(F&& f) {
     } catch (const wc::IstateError& e) {
         using K = wc::IstateError::Kind;
         switch (e.kind()) {
+            case K::Starting:
+                return json_response({{"error", e.what()}, {"error_code", "starting"}}, 503);
             case K::Unavailable:
                 return error_response(503, e.what());
             case K::Timeout:
@@ -622,6 +624,7 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
     state->istate = std::make_unique<wc::IstateClient>(
         socket ? std::string(socket) : root.join(wc::kIstateSocket).string());
+    state->istate->set_startup(std::chrono::minutes(3));
     state->settings = std::make_unique<Settings>(*state->istate);
     state->upload = std::make_unique<UpdateUpload>(*state->istate);
     return state;

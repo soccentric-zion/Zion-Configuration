@@ -5,6 +5,7 @@
 
 import { api } from './api.js';
 import { toast } from '../components/toast.js';
+import { notApplied } from './apply-state.js';
 
 const timers = new Set();
 const cleanups = [];
@@ -57,12 +58,42 @@ export const Store = {
     const left = () => Math.max(0, Math.ceil((end - Date.now()) / 1000));
     span.textContent = String(left());
     banner.hidden = false;
+    let ticks = 0;
     this._confirmTimer = setInterval(() => {
       span.textContent = String(left());
-      if (left() > 0) return;
+      if (left() > 0) {
+        // The device undoes a change at once when it cannot apply it.
+        if (++ticks % 4 === 0) this._checkUndone(pending);
+        return;
+      }
       this.hideConfirm();
       toast('The change was not kept. The device is going back to the previous settings.', 'error');
     }, 500);
+  },
+  async _checkUndone(pending) {
+    try {
+      const { undone } = await api.get('/api/v1/settings/pending');
+      if (this.pendingConfirm !== pending || !undone || undone.change_id !== pending.change_id) return;
+      this.hideConfirm();
+      toast(`The change was undone and the previous settings are back: ${undone.reason}`, 'error');
+      this.reload();
+    } catch (_) { /* the change may have cut the connection */ }
+  },
+  /** Say on every page that stored settings are not in effect. */
+  showNotApplied(apply) {
+    const banner = document.getElementById('not-applied-banner');
+    banner.textContent = notApplied(apply);
+    banner.hidden = !banner.textContent;
+    clearTimeout(this._notAppliedTimer);
+    if (apply && (apply.state === 'applying' || apply.state === 'waiting')) {
+      this._notAppliedTimer = setTimeout(() => this.refreshNotApplied(), 3000);
+    }
+  },
+  async refreshNotApplied() {
+    try {
+      const { pending, apply } = await api.get('/api/v1/settings/pending');
+      this.showNotApplied(pending ? null : apply);
+    } catch (_) { /* shown again with the next settings page */ }
   },
   hideConfirm() {
     document.getElementById('confirm-banner').hidden = true;

@@ -4,7 +4,9 @@
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 
+#include <atomic>
 #include <sstream>
+#include <thread>
 
 #include "harness.h"
 #include "wc/sqlite.h"
@@ -321,6 +323,107 @@ TEST_F(SettingsApi, LateConfirmationIsAnErrorAndTheTrialEnds) {
     EXPECT_EQ(
         h.send("POST", "/api/v1/settings/confirm", admin, Json{{"change_id", "chg-2"}}).status,
         409);
+}
+
+// istate stores a setting before the device applies it: the reply must not
+// look like success until that is done.
+TEST_F(SettingsApi, SlowApplierIsWaitedForAndThenReportedAsUnfinished) {
+    std::atomic<int> reads{0};
+    int applied_after = 3;
+    h.istate.on_get = [&](const auto&, test::istate::ConfigSnapshot& out) {
+        out.set_apply_state(++reads < applied_after ? "applying" : "applied");
+        return grpc::Status::OK;
+    };
+    const Json host = {{"hostname", "line-3"}};
+    auto r = put(host);
+    EXPECT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["apply"]["state"], "applied");
+    EXPECT_GE(reads, 3);
+
+    applied_after = 1000000;
+    r = put(host);
+    EXPECT_EQ(r.status, 202) << r.body;
+    EXPECT_EQ(r.json()["apply"]["state"], "applying");
+    EXPECT_TRUE(has(h.audit(admin), "hostname (stored, applying)"));
+    applied_after = 0;
+    r = h.send("GET", "/api/v1/settings/pending", admin);
+    EXPECT_EQ(r.json()["apply"]["state"], "applied");
+}
+
+TEST_F(SettingsApi, FailedApplierIsAnErrorWithTheReason) {
+    h.istate.on_get = [](const auto&, test::istate::ConfigSnapshot& out) {
+        out.set_apply_state("failed");
+        out.set_apply_error("the host name could not be set: timed out");
+        return grpc::Status::OK;
+    };
+    auto r = put({{"hostname", "line-3"}});
+    EXPECT_EQ(r.status, 502) << r.body;
+    EXPECT_TRUE(has(r.body, "stored, but not all of them are in effect")) << r.body;
+    EXPECT_TRUE(has(r.body, "the host name could not be set: timed out")) << r.body;
+    EXPECT_TRUE(has(h.audit(admin), "hostname (stored, failed)"));
+    // Still said when the page is opened later.
+    r = h.send("GET", "/api/v1/settings", admin);
+    EXPECT_EQ(r.status, 200);
+    EXPECT_EQ(r.json()["apply"]["state"], "failed");
+
+    // No answer, a daemon that is not running, and an istate that does not tell.
+    for (const char* state : {"waiting", ""}) {
+        h.istate.on_get = [state](const auto&, test::istate::ConfigSnapshot& out) {
+            out.set_apply_state(state);
+            return grpc::Status::OK;
+        };
+        r = put({{"hostname", "line-3"}});
+        EXPECT_EQ(r.status, 202) << r.body;
+        EXPECT_EQ(r.json()["apply"]["state"], *state ? state : "unknown");
+    }
+    h.istate.before = [](const std::string& m) {
+        return m == "SetConfig" ? grpc::Status(grpc::StatusCode::DEADLINE_EXCEEDED, "")
+                                : grpc::Status::OK;
+    };
+    r = put({{"hostname", "line-3"}});
+    EXPECT_EQ(r.status, 504);
+    EXPECT_TRUE(has(r.body, "not known whether")) << r.body;
+}
+
+TEST_F(SettingsApi, NetworkChangeThatCannotBeAppliedEndsTheTrialWithTheReason) {
+    on_trial(h);
+    auto r = put({{"interfaces", Json::array()}});
+    ASSERT_EQ(r.status, 200);
+    EXPECT_EQ(r.json()["apply"]["state"], "applying");
+    EXPECT_TRUE(h.send("GET", "/api/v1/settings/pending", admin).json()["undone"].is_null());
+    h.istate.on_get = [](const auto&, test::istate::ConfigSnapshot& out) {
+        out.set_undone_change_id("chg-1");
+        out.set_undone_reason("networkd could not apply it: no such device");
+        return grpc::Status::OK;
+    };
+    const Json now = h.send("GET", "/api/v1/settings/pending", admin).json();
+    EXPECT_TRUE(now["pending"].is_null());
+    EXPECT_EQ(now["undone"]["change_id"], "chg-1");
+    EXPECT_EQ(now["undone"]["reason"], "networkd could not apply it: no such device");
+}
+
+TEST_F(SettingsApi, FirstReadAfterBootWaitsForTheDeviceService) {
+    h.istate.stop();
+    h.app->state().istate->set_startup(std::chrono::seconds(60));
+    // Pages that do not wait say that it is starting.
+    test::Reply r;
+    for (const char* path : {"/updates/backup", "/updates/status", "/system/info"}) {
+        r = h.send("GET", std::string("/api/v1") + path, admin);
+        EXPECT_EQ(r.status, 503) << path;
+        EXPECT_EQ(r.json()["error_code"], "starting") << r.body;
+    }
+    std::thread late([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+        h.istate.start();
+    });
+    r = h.send("GET", "/api/v1/settings", admin);
+    late.join();
+    EXPECT_EQ(r.status, 200) << r.body;
+    // Once it was there, its absence is a fault again, said at once.
+    h.istate.stop();
+    r = h.send("GET", "/api/v1/settings", admin);
+    EXPECT_EQ(r.status, 503);
+    EXPECT_FALSE(r.json().contains("error_code")) << r.body;
 }
 
 TEST_F(SettingsApi, AbsentDeviceServiceIsSaidPlainly) {

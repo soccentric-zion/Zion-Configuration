@@ -14,24 +14,46 @@ std::string sections_of(const Json& patch) {
     return out;
 }
 
+Json pending_and_progress(Ctx& c) {
+    const Progress p = c.app.settings->progress();
+    Json undone;
+    if (!p.undone_id.empty()) undone = {{"change_id", p.undone_id}, {"reason", p.undone_reason}};
+    return {{"pending", pending_json(c.app.settings->pending())},
+            {"apply", apply_json(p)},
+            {"undone", undone}};
+}
+
 }  // namespace
 
 Response get(Ctx& c) {
-    return json_response({{"settings", c.app.settings->view()},
-                          {"pending", pending_json(c.app.settings->pending())}});
+    c.app.settings->wait_ready();
+    Json out = pending_and_progress(c);
+    out["settings"] = c.app.settings->view();
+    return json_response(out);
 }
 
+// 200: in effect, or on trial. 202: stored, and not known to be in effect; ask
+// for /settings/pending until it is. 502: stored, but the device could not
+// apply it.
 Response put(Ctx& c) {
     const Json patch = c.body_json();
     c.require_admin("settings.put");
+    c.app.settings->wait_ready();
     const auto change = c.app.settings->write(patch, c.user);
-    c.audit("settings.put", sections_of(patch) + (change ? " (needs confirmation)" : ""));
-    return json_response({{"pending", pending_json(change)}});
+    if (change) {
+        c.audit("settings.put", sections_of(patch) + " (needs confirmation)");
+        return json_response(
+            {{"pending", pending_json(change)}, {"apply", {{"state", "applying"}, {"error", ""}}}});
+    }
+    const Progress p = c.app.settings->settle();
+    c.audit("settings.put",
+            sections_of(patch) + (p.state == "applied" ? "" : " (stored, " + p.state + ")"));
+    if (p.state == "failed") throw ApiError(502, not_in_effect(p));
+    return json_response({{"pending", nullptr}, {"apply", apply_json(p)}},
+                         p.state == "applied" ? 200 : 202);
 }
 
-Response pending(Ctx& c) {
-    return json_response({{"pending", pending_json(c.app.settings->pending())}});
-}
+Response pending(Ctx& c) { return json_response(pending_and_progress(c)); }
 
 // What the device made of the settings: result of the last apply, public keys
 // of the tunnels, SSH state. Only known keys are passed on.

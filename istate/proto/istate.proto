@@ -31,6 +31,18 @@ message ConfigSnapshot {
   string yaml   = 2;
   map<string, string> origins = 3;  // dot-path → origin name
   string schema_version = 4;
+  // What the daemon made of the document above. SetConfig only stores and sends
+  // it, so read this until it is applied or failed.
+  //   applying  sent, or about to be; no answer yet
+  //   applied   in force
+  //   failed    stored, but not or not completely in force: apply_error
+  //   waiting   the daemon is not connected; it gets the document when it is
+  // Empty when no daemon receives it.
+  string apply_state = 5;
+  string apply_error = 6;
+  string change_id   = 7;          // network change that waits for ConfirmChange
+  string undone_change_id = 8;     // last network change that was undone ...
+  string undone_reason    = 9;     // ... and why
 }
 
 message SetConfigRequest {
@@ -133,6 +145,17 @@ message SpokeControlRequest {
   string reason = 3;
 }
 
+// Both resets restart the device: ok means that the reset is ordered, and it
+// happens while the device starts again.
+//
+// System reset: every setting goes back to the image defaults, and what the
+// daemons have stored (logs, history, alarms, audit log) is cleared. The pairing
+// with HQ, tunnel keys, web accounts and backups stay. Once everything is
+// cleared the next start says so with a timeline event of kind "config_change",
+// {"reset":"system"}; if that failed, with kind "reset", {"type":"system",
+// "ok":false}.
+//
+// Factory reset: only the device's identity and its backup key stay.
 message ResetRequest {
   bool   factory      = 1;  // manufacturing operation only, explicitly gated
   string confirmation = 2;  // must equal "FACTORY-RESET" for factory

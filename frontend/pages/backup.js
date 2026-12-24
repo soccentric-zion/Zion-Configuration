@@ -7,6 +7,7 @@ import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
 import { confirmDialog, infoDialog, promptDialog } from '../components/modal.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
+import { followApply } from '../core/settings.js';
 
 function downloadJson(name, obj) {
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
@@ -79,8 +80,13 @@ export async function render(api, store) {
                 }
                 const result = await api.post('/api/v1/updates/restore', body);
                 if (result.pending) store.showConfirm(result.pending);
-                store.toast('Config restored', 'success');
                 const notes = [];
+                store.showNotApplied(result.apply);
+                if (result.apply) {
+                    try {
+                        await followApply(store, result.apply, 'Config restored', '/api/v1/settings/pending');
+                    } catch (e) { notes.push(e.message); }
+                } else store.toast('Config restored', 'success');
                 if (result.skipped.length) notes.push(`Not restored, because the backup does not contain the key: ${result.skipped.join(', ')}. Add them again by hand.`);
                 if (result.ignored.length) notes.push(`This backup comes from an older version. Its device settings were not applied: ${result.ignored.join(', ')}. Check the network and system pages.`);
                 if (notes.length) await infoDialog({ title: 'Restored with exceptions', body: el('div', { class: 'stack' }, ...notes.map(n => el('p', {}, n))) });

@@ -32,6 +32,7 @@ export async function render(api, store) {
     }, el('div', { class: 'form-grid' }, hostname.wrap, assetTag.wrap)),
     Card({ title: 'Device' }, device
       ? Facts([
+        ['Host name in use', device.hostname],
         ['Serial number', device.serial_number],
         ['Hardware revision', device.hardware_revision],
         ['Board variant', device.board_variant],

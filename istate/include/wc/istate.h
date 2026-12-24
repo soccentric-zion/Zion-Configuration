@@ -1,6 +1,7 @@
 // Client of the on-device hub (istate): gRPC over a Unix socket. istate owns
 // all device state; everything the UI reads or changes goes through here.
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -18,6 +19,7 @@ inline constexpr const char* kIstateSocket = "/run/instrumentation/configuration
 class IstateError : public std::runtime_error {
 public:
     enum class Kind {
+        Starting,     // not reached yet since this client was made; see set_startup()
         Unavailable,  // not running, not reachable, or it went away mid-call
         Timeout,
         NotFound,
@@ -45,6 +47,12 @@ public:
 
     // Overrides every per-call deadline; for tests.
     void set_deadline(std::chrono::milliseconds d) { deadline_override_ = d; }
+
+    // For this long after now, an istate that was never reached is starting, not
+    // broken: calls fail with Kind::Starting.
+    void set_startup(std::chrono::milliseconds window);
+    // While istate is starting, waits for it, at most `max`.
+    void wait_ready(std::chrono::milliseconds max);
 
     istate::SystemInfo system_info();
     istate::ConfigSnapshot get_config(const std::string& daemon);
@@ -94,6 +102,7 @@ public:
 
 private:
     void connect();
+    bool starting() const;
     void start(grpc::ClientContext& ctx, std::chrono::milliseconds deadline);
     template <class Req, class Reply>
     Reply unary(grpc::Status (istate::ConfigurationApi::Stub::*method)(grpc::ClientContext*,
@@ -102,6 +111,8 @@ private:
 
     std::string path_;
     std::chrono::milliseconds deadline_override_{0};
+    std::chrono::steady_clock::time_point startup_ends_{};
+    std::atomic<bool> reached_{false};
     std::shared_ptr<grpc::Channel> channel_;
     std::unique_ptr<istate::ConfigurationApi::Stub> stub_;
 };

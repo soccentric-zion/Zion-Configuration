@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include <thread>
+
 #include <algorithm>
 #include <functional>
 
@@ -183,6 +185,7 @@ Json Settings::view() const {
 
 std::optional<PendingChange> Settings::write(Json patch, const std::string& actor) {
     check_sections(patch);
+    const std::lock_guard one(write_mu_);
     if (has_kept_secret(patch)) {
         auto missing = keep_secrets(patch, load());
         if (!missing.empty()) {
@@ -196,6 +199,7 @@ std::optional<PendingChange> Settings::write(Json patch, const std::string& acto
 std::optional<PendingChange> Settings::restore(Json patch, const std::string& actor,
                                                std::vector<std::string>& skipped) {
     check_sections(patch);
+    const std::lock_guard one(write_mu_);
     if (has_kept_secret(patch)) {
         keep_secrets(patch, load());
         const auto unresolved = [](const Json& e, const char* key) {
@@ -245,7 +249,15 @@ std::optional<PendingChange> Settings::send(const Json& patch, const std::string
     } catch (const Json::type_error&) {
         throw SettingsError(400, "settings must be valid UTF-8");
     }
-    const auto reply = istate_.set_config(kDaemon, body, actor);
+    instr::istate::SetConfigReply reply;
+    try {
+        reply = istate_.set_config(kDaemon, body, actor);
+    } catch (const wc::IstateError& e) {
+        if (e.kind() != wc::IstateError::Kind::Timeout) throw;
+        throw SettingsError(504,
+                            "The device service did not answer in time, so it is not known whether "
+                            "the settings were stored. Reload the page to see what is stored.");
+    }
     std::optional<PendingChange> change;
     if (reply.ok() && !reply.change_id().empty()) {
         change =
@@ -257,6 +269,45 @@ std::optional<PendingChange> Settings::send(const Json& patch, const std::string
     throw_if_refused(reply);
     return change;
 }
+
+Progress progress_of(wc::IstateClient& istate, const std::string& daemon) {
+    Progress p;
+    try {
+        const auto s = istate.get_config(daemon);
+        p = {s.apply_state(), s.apply_error(), s.undone_change_id(), s.undone_reason()};
+    } catch (const wc::IstateError&) {
+        // unknown
+    }
+    if (p.state.empty()) p.state = "unknown";
+    return p;
+}
+
+Progress wait_applied(wc::IstateClient& istate, const std::string& daemon) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    for (;;) {
+        Progress p = progress_of(istate, daemon);
+        if (p.state != "applying" || std::chrono::steady_clock::now() >= end) return p;
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    }
+}
+
+Json apply_json(const Progress& p) { return {{"state", p.state}, {"error", p.error}}; }
+
+std::string not_in_effect(const Progress& p) {
+    return "The settings are stored, but not all of them are in effect: " +
+           (p.error.empty() ? std::string("the device gave no reason") : p.error) +
+           ". What could be applied is in effect. The device tries again after the next change or "
+           "restart.";
+}
+
+Progress Settings::progress() {
+    Progress p = progress_of(istate_, kDaemon);
+    const std::lock_guard lock(mu_);
+    if (pending_ && pending_->id == p.undone_id) pending_.reset();
+    return p;
+}
+
+Progress Settings::settle() { return wait_applied(istate_, kDaemon); }
 
 std::optional<PendingChange> Settings::pending() const {
     const std::lock_guard lock(mu_);

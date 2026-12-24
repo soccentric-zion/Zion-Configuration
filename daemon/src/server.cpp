@@ -93,8 +93,8 @@ bool plain_port_free(std::uint16_t port) {
 void serve(App& app, const ServerOptions& options) {
     auto& server = drogon::app();
     // API work runs one request at a time off the network loop; password checks,
-    // which sleep for the back-off, and pairing, which waits for HQ, get their
-    // own threads.
+    // which sleep for the back-off, pairing, which waits for HQ, and device
+    // settings, which wait until they are applied, get their own threads.
     static trantor::ConcurrentTaskQueue api_queue(1, "api");
     static trantor::ConcurrentTaskQueue slow_queue(4, "slow");
     // A piece of an update waits here until istate has taken the one before.
@@ -130,7 +130,8 @@ void serve(App& app, const ServerOptions& options) {
     });
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
-        const bool slow = req->path() == "/api/v1/auth/login" || req->path() == "/api/v1/hq/pair";
+        const bool slow = req->path() == "/api/v1/auth/login" || req->path() == "/api/v1/hq/pair" ||
+                          req->path().rfind("/api/v1/settings", 0) == 0;
         const bool piece =
             req->method() == drogon::Put && req->path().rfind("/api/v1/updates/upload/", 0) == 0;
         auto& queue = piece ? upload_queue : slow ? slow_queue : api_queue;

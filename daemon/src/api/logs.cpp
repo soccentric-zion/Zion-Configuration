@@ -130,7 +130,11 @@ Response follow(Ctx& c) {
     });
 }
 
-Response get_config(Ctx& c) { return json_response(shown_config(load_config(c))); }
+Response get_config(Ctx& c) {
+    Json out = shown_config(load_config(c));
+    out["apply"] = apply_json(progress_of(*c.app.istate, kDaemon));
+    return json_response(out);
+}
 
 Response put_config(Ctx& c) {
     const Json req = c.body_json();
@@ -163,8 +167,12 @@ Response put_config(Ctx& c) {
         patch["sources"] = stored;
     }
     throw_if_refused(c.app.istate->set_config(kDaemon, dump(patch), c.user));
-    c.audit("logs.put");
-    return json_response(shown_config(load_config(c)));
+    const Progress p = wait_applied(*c.app.istate, kDaemon);
+    c.audit("logs.put", p.state == "applied" ? "" : "stored, " + p.state);
+    if (p.state == "failed") throw ApiError(502, not_in_effect(p));
+    Json out = shown_config(load_config(c));
+    out["apply"] = apply_json(p);
+    return json_response(out, p.state == "applied" ? 200 : 202);
 }
 
 Response audit_log(Ctx& c) {

@@ -6,7 +6,7 @@ import { Field } from '../components/field.js';
 import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
-import { numberOf } from '../core/settings.js';
+import { followApply, numberOf } from '../core/settings.js';
 
 const LEVELS = ['TRACE', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'].map(value => ({ value, label: value[0] + value.slice(1).toLowerCase() }));
 const MAX_SHOWN = 5000;
@@ -79,8 +79,8 @@ function RetentionCard(api, store, config) {
     }).filter(change => Object.keys(change).length > 1);
     if (sources.length) patch.sources = sources;
     if (!Object.keys(patch).length) return;
-    await api.put('/api/v1/logs/config', patch);
-    store.toast('Log settings applied', 'success');
+    const { apply } = await api.put('/api/v1/logs/config', patch);
+    await followApply(store, apply, 'Log settings applied', '/api/v1/logs/config');
   };
   budget.initial = budget.get();
   return Card({

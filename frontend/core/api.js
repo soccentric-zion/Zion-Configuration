@@ -11,7 +11,32 @@ let unauthorizedHandler = null;
 export function setCsrf(t) { csrfToken = t; }
 export function onUnauthorized(fn) { unauthorizedHandler = fn; }
 
-async function request(method, url, body, isForm, extraHeaders, signal) {
+// While the device service starts after boot, reading waits for it behind an
+// overlay. Nothing else is repeated here: a change may already have been made.
+const STARTING_LIMIT_MS = 180000;
+let waiting = 0;
+
+async function request(method, url, ...rest) {
+  if (method !== 'GET') return requestOnce(method, url, ...rest);
+  const overlay = document.getElementById('starting');
+  const until = Date.now() + STARTING_LIMIT_MS;
+  let counted = false;
+  try {
+    for (;;) {
+      try {
+        return await requestOnce(method, url, ...rest);
+      } catch (error) {
+        if (error.code !== 'starting' || Date.now() > until) throw error;
+        if (!counted) { counted = true; waiting += 1; overlay.hidden = false; }
+        await new Promise(resolve => { setTimeout(resolve, 2000); });
+      }
+    }
+  } finally {
+    if (counted) { waiting -= 1; overlay.hidden = waiting === 0; }
+  }
+}
+
+async function requestOnce(method, url, body, isForm, extraHeaders, signal) {
   const headers = { ...extraHeaders };
   if (body != null && !isForm) headers['Content-Type'] = 'application/json';
   if (csrfToken && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {

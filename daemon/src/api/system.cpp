@@ -122,6 +122,7 @@ Response info(Ctx& c) {
                   {"boot_count", s.boot_count()},
                   {"clean_shutdown", s.clean_shutdown()}};
     } catch (const wc::IstateError& e) {
+        if (e.kind() == wc::IstateError::Kind::Starting) throw;
         device_error = e.what();
     }
     const char* revision = std::getenv("WEBCONFIG_REVISION");

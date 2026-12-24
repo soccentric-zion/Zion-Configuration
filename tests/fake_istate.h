@@ -74,6 +74,8 @@ public:
     std::function<grpc::Status(const istate::RelayRequest&, common::Ack&)> on_relay;
     std::function<grpc::Status(const istate::ResetRequest&, common::Ack&)> on_reset;
     std::function<grpc::Status(const istate::PowerRequest&, common::Ack&)> on_power;
+    // Changes the snapshot, e.g. its apply_state ("applied" by default).
+    std::function<grpc::Status(const istate::GetConfigRequest&, istate::ConfigSnapshot&)> on_get;
     std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_confirm;
     std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_revert;
     std::function<grpc::Status(const istate::PairHqRequest&, istate::PairHqReply&)> on_pair;
@@ -109,7 +111,8 @@ private:
         if (it == configs.end()) return {grpc::StatusCode::NOT_FOUND, "no config " + in->daemon()};
         out->set_daemon(in->daemon());
         out->set_yaml(it->second);
-        return Status::OK;
+        out->set_apply_state("applied");
+        return run(on_get, *in, *out);
     }
     Status SetConfig(Ctx*, const istate::SetConfigRequest* in,
                      istate::SetConfigReply* out) override {

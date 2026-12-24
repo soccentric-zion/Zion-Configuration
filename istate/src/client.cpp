@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <thread>
 #include <vector>
 
 namespace wc {
@@ -13,7 +14,7 @@ using std::chrono::milliseconds;
 using std::chrono::seconds;
 using Kind = IstateError::Kind;
 
-constexpr milliseconds kConnect{500};
+constexpr milliseconds kConnect{800};  // longer than the longest reconnect back-off
 constexpr seconds kRead{5};
 constexpr seconds kWrite{20};    // SetConfig and unit control wait for the spoke
 constexpr seconds kNetwork{45};  // pairing talks to HQ
@@ -22,6 +23,10 @@ constexpr std::size_t kChunk = 256 * 1024;
 
 [[noreturn]] void unavailable(const std::string& why) {
     throw IstateError(Kind::Unavailable, "device service unavailable: " + why);
+}
+
+[[noreturn]] void still_starting() {
+    throw IstateError(Kind::Starting, "The device is still starting. Try again in a moment.");
 }
 
 [[noreturn]] void fail(const grpc::Status& s) {
@@ -54,7 +59,7 @@ IstateClient::IstateClient(std::string socket_path) : path_(std::move(socket_pat
     grpc::ChannelArguments args;
     args.SetInt(GRPC_ARG_INITIAL_RECONNECT_BACKOFF_MS, 100);
     args.SetInt(GRPC_ARG_MIN_RECONNECT_BACKOFF_MS, 100);
-    args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 1000);
+    args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 400);
     // Never consult http_proxy for a local socket, and never share the
     // connection of another client in this process.
     args.SetInt(GRPC_ARG_ENABLE_HTTP_PROXY, 0);
@@ -69,10 +74,32 @@ IstateClient::~IstateClient() = default;
 void IstateClient::connect() {
     if (::access(path_.c_str(), R_OK | W_OK) != 0) {
         if (errno == EACCES) unavailable("no permission to open " + path_);
+        if (starting()) still_starting();
         unavailable(path_ + " does not exist");
     }
-    if (!channel_->WaitForConnected(std::chrono::system_clock::now() + kConnect))
+    if (!channel_->WaitForConnected(std::chrono::system_clock::now() + kConnect)) {
+        if (starting()) still_starting();
         unavailable("nothing answers on " + path_);
+    }
+    reached_ = true;
+}
+
+void IstateClient::set_startup(milliseconds window) {
+    startup_ends_ = std::chrono::steady_clock::now() + window;
+}
+
+bool IstateClient::starting() const {
+    return !reached_ && std::chrono::steady_clock::now() < startup_ends_;
+}
+
+void IstateClient::wait_ready(milliseconds max) {
+    const auto end = std::chrono::steady_clock::now() + max;
+    while (starting() && std::chrono::steady_clock::now() < end) {
+        if (::access(path_.c_str(), R_OK | W_OK) == 0 &&
+            channel_->WaitForConnected(std::chrono::system_clock::now() + milliseconds(200)))
+            return;
+        std::this_thread::sleep_for(milliseconds(100));
+    }
 }
 
 void IstateClient::start(grpc::ClientContext& ctx, milliseconds deadline) {

@@ -31,6 +31,21 @@ struct PendingChange {
     std::chrono::steady_clock::time_point deadline;
 };
 
+// How far the stored settings of a daemon have got. SetConfig only stores them.
+struct Progress {
+    std::string state;      // applying, applied, failed, waiting (daemon not running), unknown
+    std::string error;      // why it failed
+    std::string undone_id;  // last network change that was undone, and why
+    std::string undone_reason;
+};
+Progress progress_of(wc::IstateClient& istate, const std::string& daemon);
+// Waits a few seconds for applied or failed.
+Progress wait_applied(wc::IstateClient& istate, const std::string& daemon);
+// {"state", "error"}
+wc::Json apply_json(const Progress& p);
+// What to tell the user about settings that failed.
+std::string not_in_effect(const Progress& p);
+
 // What the browser gets, and sends back, in place of a stored secret.
 inline constexpr const char* kKeepSecret = "********";
 
@@ -52,6 +67,12 @@ public:
                                          std::vector<std::string>& skipped);
 
     std::optional<PendingChange> pending() const;
+    // How far the stored settings have got. Ends a trial that istate has undone.
+    Progress progress();
+    // As progress(), but waits a few seconds for the final result.
+    Progress settle();
+    // While the device service is starting, waits for it.
+    void wait_ready() { istate_.wait_ready(std::chrono::seconds(15)); }
     void confirm(const std::string& change_id, const std::string& actor);
     // Undoes a change on trial now.
     void revert(const std::string& change_id, const std::string& actor);
@@ -61,6 +82,7 @@ private:
     std::optional<PendingChange> send(const wc::Json& patch, const std::string& actor);
 
     wc::IstateClient& istate_;
+    std::mutex write_mu_;  // one change at a time: it starts from what is stored
     mutable std::mutex mu_;
     std::optional<PendingChange> pending_;
 };

@@ -2,12 +2,14 @@
 // module saves one section of them and puts refusals next to their fields.
 
 import { api } from './api.js';
+import { notApplied } from './apply-state.js';
 
 /** Stands for a stored password: sending it back keeps the stored one. */
 export const KEEP_SECRET = '********';
 
 export async function loadSettings(store) {
-  const { settings, pending } = await api.get('/api/v1/settings');
+  const { settings, pending, apply } = await api.get('/api/v1/settings');
+  store.showNotApplied(pending ? null : apply);
   if (pending && store.role === 'admin') store.showConfirm(pending);
   return settings;
 }
@@ -23,10 +25,28 @@ export async function saveSettings(store, patch, fields = {}, done = 'Settings s
   try {
     reply = await api.put('/api/v1/settings', patch);
   } catch (error) {
+    if (error.status === 502) store.refreshNotApplied();
     throw placeErrors(error, fields);
   }
-  if (reply.pending) store.showConfirm(reply.pending);
-  else store.toast(done, 'success');
+  if (reply.pending) { store.showNotApplied(null); store.showConfirm(reply.pending); return; }
+  await followApply(store, reply.apply, done, '/api/v1/settings/pending');
+}
+
+/**
+ * Stored settings count as saved only when the device has applied them. Shows
+ * `done` then; until then asks `url` for {apply: {state, error}}.
+ */
+export async function followApply(store, apply, done, url) {
+  const until = Date.now() + 90000;
+  if (apply.state === 'applying' || apply.state === 'waiting') store.toast('Stored. Waiting for the device to apply it…', 'info');
+  while ((apply.state === 'applying' || apply.state === 'waiting') && Date.now() < until) {
+    await new Promise(resolve => { setTimeout(resolve, 1000); });
+    // A new host name or a restart of the service can interrupt this.
+    try { apply = (await api.get(url)).apply; } catch (_) { /* asked again */ }
+  }
+  store.showNotApplied(apply);
+  if (apply.state === 'applied') store.toast(done, 'success');
+  else throw new Error(notApplied(apply));
 }
 
 function placeErrors(error, fields) {

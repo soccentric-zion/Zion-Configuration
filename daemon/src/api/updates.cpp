@@ -14,6 +14,7 @@ Json status_json(const Ctx& c) {
     try {
         s = c.app.istate->update_status();
     } catch (const wc::IstateError& e) {
+        if (e.kind() == wc::IstateError::Kind::Starting) throw;
         s.set_available(false);
         s.set_error(e.what());
     }
@@ -260,13 +261,16 @@ Response restore(Ctx& c) {
     // has changed yet.
     std::vector<std::string> skipped;
     std::optional<PendingChange> change;
-    if (content.contains("device") && !content["device"].empty())
-        change = c.app.settings->restore(content["device"], c.user, skipped);
+    const bool device = content.contains("device") && !content["device"].empty();
+    if (device) change = c.app.settings->restore(content["device"], c.user, skipped);
     c.engine().store.commit(file);
+    Json apply;
+    if (device && !change) apply = apply_json(c.app.settings->settle());
     c.audit("updates.restore", change ? "needs confirmation" : "");
     return json_response(
         {{"restored", true},
          {"pending", pending_json(change)},
+         {"apply", apply},
          // Entries whose key is not in the backup.
          {"skipped", skipped},
          // Settings of an older version, which are not applied.

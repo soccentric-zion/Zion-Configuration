@@ -109,6 +109,17 @@ value is reported with its JSON pointer. A network change returns
 `POST /api/v1/settings/confirm` follows in time. `POST /api/v1/settings/revert`
 undoes it at once.
 
+Stored is not applied. `PUT` waits up to 3 s for the result: 200 means in
+effect or on trial, 202 stored but not (known to be) in effect yet, 502 stored
+but the device could not apply it, with the reason, and 504 that it is not
+known whether it was stored. `apply: {state, error}` in `/settings` and
+`/settings/pending` has the current state, and `undone` the last network change
+the device took back, with the reason.
+
+For three minutes after its start webconfigd answers 503 with
+`error_code: "starting"` while istate cannot be reached; `/settings` waits up to
+15 s for it.
+
 An older version kept these settings in `config.db` and applied them itself.
 They are removed at the first start, not imported, because importing them could
 cut the device off; the audit log lists what was removed. An old backup

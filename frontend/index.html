@@ -53,6 +53,7 @@
     <div id="sidebar-mount"></div>
     <div class="main-col">
       <div id="topbar-mount"></div>
+      <div id="not-applied-banner" class="banner" role="alert" hidden></div>
       <div id="confirm-banner" class="banner" hidden>
         <span><strong>Change on trial.</strong> Keep it within <span id="confirm-seconds">60</span> s or the previous settings come back automatically.</span>
         <button id="confirm-btn" class="btn btn-sm btn-primary">Keep changes</button>
@@ -68,6 +69,15 @@
       <h2>Reconnecting…</h2>
       <p class="muted">The device is rebooting. Waiting for it to come back.</p>
       <p id="reconnect-slow" class="muted" hidden>This takes longer than usual. If the device now has another address, open that address instead.</p>
+      <div class="spinner" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <!-- Shown while the device service is not up yet after boot. -->
+  <div id="starting" class="overlay" hidden>
+    <div class="overlay-card">
+      <h2>The device is starting…</h2>
+      <p class="muted">This page continues by itself.</p>
       <div class="spinner" aria-hidden="true"></div>
     </div>
   </div>
