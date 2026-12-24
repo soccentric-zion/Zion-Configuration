@@ -5,7 +5,7 @@
 #include <charconv>
 
 #include "api.h"
-#include "wc/applier.h"
+#include "wc/process.h"
 
 namespace wcd::api::network {
 namespace {
@@ -78,7 +78,7 @@ Response connectivity_test(Ctx& c) {
         try {
             wc::run_cmd(cmd, args);
             return {{"ok", true}, {"detail", "ok"}};
-        } catch (const wc::ApplyError& e) {
+        } catch (const wc::CommandError& e) {
             return {{"ok", false}, {"detail", e.what()}};
         }
     };

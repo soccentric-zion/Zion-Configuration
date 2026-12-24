@@ -2,7 +2,7 @@
 
 ## Project Summary
 
-Zion-Configuration is an on-device configuration service for Zion Yocto and embedded-Linux systems. It is written in C++17 with two principal concerns: the engine library (`engine/`) owns configuration state, schemas, board manifests, system appliers, monitoring, alerts, and persistence; the `webconfigd` daemon (`daemon/`, built on Drogon) exposes the HTTP service, authentication, CSRF protection, section APIs, and server-sent events. The frontend is vanilla JavaScript and is served without a Node build step. JSON schemas drive forms and validation, while `board-manifests/zion.json` supplies board-specific data and a generic fallback supports other environments. The repository also contains a Yocto layer that packages the daemon, static assets, schemas, manifest, and hardened service unit into an image. Existing documentation describes a fake-sysroot harness so systemd D-Bus interactions can be replaced by mocks during host tests; this makes the project testable without physical hardware, but does not prove production integration. The Makefile is the documented entry point for debug and release builds, tests, linting, formatting, and a fake-sysroot run. Everything builds inside Docker, so a host needs only make and Docker. Network settings belong to istate, the device service: the UI reads and changes them through it, and a change that could cut the connection is taken back by istate unless it is confirmed in time. This README summarizes repository evidence rather than claiming that a device, TLS certificate, role flow, rollback, or Yocto image has been manually exercised. Consult `docs/` for API, schema, board-manifest, and readiness details.
+Zion-Configuration is an on-device configuration service for Zion Yocto and embedded-Linux systems. It is written in C++17 with two principal concerns: the engine library (`engine/`) owns the UI's own state, schemas, board manifests, monitoring, alerts, and persistence; the `webconfigd` daemon (`daemon/`, built on Drogon) exposes the HTTP service, authentication, CSRF protection, section APIs, and server-sent events. The frontend is vanilla JavaScript and is served without a Node build step. JSON schemas drive forms and validation, while `board-manifests/zion.json` supplies board-specific data and a generic fallback supports other environments. Tests run against a fake sysroot and an in-process istate, so they need no hardware, but they do not prove production integration. The Makefile is the documented entry point for debug and release builds, tests, linting, formatting, and a fake-sysroot run. Everything builds inside Docker, so a host needs only make and Docker. Device settings, services, logs, pins and updates belong to istate, the device service: the UI reads and changes them through it, and a network change is taken back by istate unless it is confirmed in time. This README summarizes repository evidence rather than claiming that a device, TLS certificate, role flow, rollback, or Yocto image has been manually exercised. Consult `docs/` for API, schema, board-manifest, and readiness details.
 
 ## Feature Status
 
@@ -16,7 +16,7 @@ Zion-Configuration is an on-device configuration service for Zion Yocto and embe
 | 6 | TLS serving | Implemented | Automated coverage not confirmed | [ ] Manual verification required |
 | 7 | Authentication, roles, and CSRF protection | Implemented | Dedicated breadth unknown | [ ] Manual verification required |
 | 8 | SSE monitoring/alert/event delivery | Partial | Integration coverage not confirmed | [ ] Manual verification required |
-| 9 | Provisional network changes with rollback window | Implemented | Test presence requires review | [ ] Manual verification required |
+| 9 | Network changes on trial, confirmed through istate | Implemented | API tests against an in-process istate | [ ] Manual verification required |
 | 10 | Updates through istate and Zion-OTA-Agent, upload streamed | Implemented | API tests against an in-process istate | [ ] Manual verification required |
 | 11 | Yocto packaging layer and hardened unit | Implemented | BitBake build not verified | [ ] Manual verification required |
 | 12 | arm64 and armv7 images | Partial | Emulated buildx builds not run | [ ] Manual verification required |
@@ -47,12 +47,13 @@ role-based access. Network changes are provisional until confirmed.
 - One daemon (`webconfigd`), state in SQLite, TLS by default.
 - Vanilla JS frontend, no build step.
 - Schema-driven forms: a new setting is a schema file, no UI code.
-- Real system backends on a device, mocks on a fake sysroot.
+- No privileges: `webconfigd` writes only its own data directory. istate does
+  everything else, over `/run/instrumentation/configuration.sock`.
 
 ## Repository layout
 
 ```
-engine/            C++ library: config store, appliers, schema, manifest, users, alerts
+engine/            C++ library: config store, schema, manifest, users, alerts
 istate/            client of istate, the device service (gRPC over a Unix socket)
 daemon/            webconfigd: Drogon transport, sessions, CSRF, TLS, APIs, SSE, timers
 tests/             GoogleTest suites; `fake_istate.h` is an in-process istate
@@ -98,9 +99,27 @@ more tries. The file is deleted once the administrator exists. Without the file
 the daemon refuses to create an administrator. A factory reset that removes the
 users writes a new code.
 
+## Device settings
+
+`GET /api/v1/settings` returns the settings istate holds (network, DNS, Wi-Fi,
+firewall, WireGuard, SSH, host name, time zone, time servers) with stored
+passwords shown as `********`. `PUT` changes whole top-level sections; a refused
+value is reported with its JSON pointer. A network change returns
+`pending: {change_id, seconds_left}` and is undone by istate unless
+`POST /api/v1/settings/confirm` follows in time.
+
+An older version kept these settings in `config.db` and applied them itself.
+They are removed at the first start, not imported, because importing them could
+cut the device off; the audit log lists what was removed. An old backup
+restores the UI's own data and names the device settings it ignored.
+
+There is no control for what istate does not offer: reboot and power off, PTP
+and GNSS time, a manual clock, the root password, the serial console, log
+forwarding, CAN, serial ports, a Wi-Fi scan and MCU firmware.
+
 ## Persistent data
 
-Accounts, settings (`config.db`), certificates and keys live in
+Accounts, the UI's own settings, the audit log (`config.db`), certificates and keys live in
 `WEBCONFIG_DATA_DIR`, mode 0600.
 
 The self-signed certificate is valid for 824 days and names the host name,
@@ -115,9 +134,9 @@ added; upload a certificate if browsers must trust the device.
 ## Deploying (Yocto)
 
 The recipes live in [meta-zion](https://github.com/soccentric-zion/meta-zion)
-(`recipes-apps/webconfig`), including the systemd unit, environment file and
-polkit rule. The polkit rule's service list must match `service_allowlist` in
-`board-manifests/zion.json`.
+(`recipes-apps/webconfig`), including the systemd unit and environment file. The
+service user must be in the group `instr-config` to reach istate; it needs no
+polkit rule and no other write access than its data directory.
 
 ## License
 

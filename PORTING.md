@@ -1,5 +1,9 @@
 # Port of Zion-Configuration from Rust to C++17 / Drogon
 
+This is a record of the port. Since then, everything that changes the device
+(appliers, systemd, journald, RAUC, GPIO, CAN, serial) was replaced by calls to
+istate; see the README.
+
 Branch: `cpp-port`. The port is complete on this branch and the Rust tree has
 been removed; `master` still holds the Rust version.
 
@@ -19,7 +23,7 @@ been removed; `master` still holds the Rust version.
 
 ```
 CMakeLists.txt
-engine/   include/wc/*.h, src/*.cpp, src/appliers/*.cpp   (no Drogon)
+engine/   include/wc/*.h, src/*.cpp   (no Drogon)
 daemon/   src/*.cpp, src/api/*.cpp                        (Drogon)
 tests/    engine/*.cpp, http/*.cpp                        (GoogleTest)
 ```
@@ -78,13 +82,12 @@ of the recipes (now in `meta-zion`), arm64/armv7 images, and the web frontend in
 - Restore rejects a JSON body that is not an object. Rust accepted e.g. `[1]`
   and silently reset the whole configuration.
 - Login issues a new session id.
-- Restore (8 MiB) and MCU firmware (4 MiB) honour their declared size limits;
-  Rust effectively capped both at 2 MiB.
+- Restore honours its declared size limit (8 MiB); Rust capped it at 2 MiB.
 - A large upload is authenticated from its headers before the body is accepted.
 - Values starting with `-` are refused where they become program arguments
-  (syslog host, bundle path, ping gateway, hook target, eMMC device).
+  (ping gateway, eMMC device).
 - The certificate SAN is built without parsing a config string; `key.pem` is
-  written 0600; the WireGuard key is written under umask 0077.
+  written 0600.
 - Schema files load in sorted order.
 - Static files are served without Last-Modified, range or directory redirects.
 - Password hashing runs one at a time to bound memory.
@@ -93,9 +96,6 @@ of the recipes (now in `meta-zion`), arm64/armv7 images, and the web frontend in
 
 ## Problems carried over from the Rust version (not fixed)
 
-- Rolling back the SSH applier does not restore sshd/getty state.
-- Interface, CAN, serial and GPIO names are only weakly validated before they
-  are used in file paths and unit text.
 - An alert "cleared" event for a disabled rule has no value and is not stored.
 - Sessions of a deleted user stay valid until they expire.
 - `webconfigd.service` allows writes to `/var/lib/webconfig`, while the daemon

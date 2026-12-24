@@ -33,7 +33,5 @@ void check_identity(const std::string& cert_pem, const std::string& key_pem);
 std::pair<std::string, std::string> generate_csr(const std::string& cn);
 // Throws unless the text has at least one well-formed CERTIFICATE block.
 void check_pem_certificates(const std::string& pem);
-bool ed25519_verify(const std::string& public_key, const std::string& message,
-                    const std::string& signature);
 
 }  // namespace wcd

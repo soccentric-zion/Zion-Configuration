@@ -133,4 +133,14 @@ ProcessResult run_process(const std::string& cmd, const std::vector<std::string>
     return res;
 }
 
+std::string run_cmd(const std::string& cmd, const std::vector<std::string>& args) {
+    const auto r = run_process(cmd, args);
+    if (!r.ok())
+        throw CommandError(
+            "command `" + cmd + "` failed (" +
+            (r.code ? "exit " + std::to_string(*r.code) : std::string("no exit code")) +
+            "): " + r.err);
+    return r.out;
+}
+
 }  // namespace wc

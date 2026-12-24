@@ -290,19 +290,4 @@ void check_pem_certificates(const std::string& pem) {
     if (!found) throw TlsError("no certificate found in pem");
 }
 
-bool ed25519_verify(const std::string& public_key, const std::string& message,
-                    const std::string& signature) {
-    const Key key(EVP_PKEY_new_raw_public_key(
-        EVP_PKEY_ED25519, nullptr, reinterpret_cast<const unsigned char*>(public_key.data()),
-        public_key.size()));
-    const MdCtx ctx(EVP_MD_CTX_new());
-    const bool ok =
-        key && ctx && EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
-        EVP_DigestVerify(ctx.get(), reinterpret_cast<const unsigned char*>(signature.data()),
-                         signature.size(), reinterpret_cast<const unsigned char*>(message.data()),
-                         message.size()) == 1;
-    ERR_clear_error();
-    return ok;
-}
-
 }  // namespace wcd

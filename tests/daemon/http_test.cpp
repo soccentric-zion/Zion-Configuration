@@ -1,5 +1,4 @@
 // The HTTP API end to end, without a socket.
-#include <openssl/evp.h>
 #include <sqlite3.h>
 #include <sys/stat.h>
 
@@ -312,17 +311,6 @@ TEST(FactoryReset, ResetsTheDeviceFirstAndSignsEverybodyOut) {
     EXPECT_FALSE(h.istate.resets[1].factory());
     EXPECT_EQ(h.istate.resets[1].actor(), "admin");
     EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 401);
-}
-
-TEST(Engine, ConfirmWindowExpiresOrIsConsumed) {
-    test::TempDir dir;
-    wcd::Engine engine(wc::ConfigStore(dir.sysroot(), wc::Schema::permissive()), dir.sysroot(), {});
-    engine.set_pending({"networkd", 0, std::chrono::steady_clock::now()});
-    EXPECT_TRUE(engine.tick_confirm());
-    EXPECT_FALSE(engine.tick_confirm());
-    engine.set_pending({"networkd", 600, std::chrono::steady_clock::now()});
-    EXPECT_TRUE(engine.take_pending());
-    EXPECT_FALSE(engine.tick_confirm());
 }
 
 TEST(Apps, SettingsAreStoredAndAudited) {
@@ -772,14 +760,8 @@ TEST(FactoryReset, ReportsPartialFailureOnBrokenDatabase) {
     EXPECT_TRUE(has(r.json()["errors"].dump(), "config.db")) << r.body;
 }
 
-TEST(Io, MonitoringLogsAndIoHappyPaths) {
-    wc::BoardManifest m;
-    m.platform = "zion";
-    m.peripherals = {
-        test::peripheral("can0", "can0", wc::IoKind::Can),
-        test::peripheral("led0", "gpiochip1 line 7", wc::IoKind::Gpio, {{"direction", "out"}}),
-        test::peripheral("0", "/dev/i2c-0", wc::IoKind::I2c)};
-    Harness h(m);
+TEST(Io, MonitoringAndDiscoveryHappyPaths) {
+    Harness h;
     const Client admin = h.boot_admin();
     expect_get_ok(h, admin,
                   {"/api/v1/monitoring/vitals", "/api/v1/monitoring/emmc/mmcblk0",
@@ -793,99 +775,54 @@ TEST(Io, MonitoringLogsAndIoHappyPaths) {
                          {"include_diagnostics", false}});
     EXPECT_EQ(r.status, 200) << r.body;
     expect_get_ok(h, admin,
-                  {"/api/v1/io", "/api/v1/io/usb", "/api/v1/io/pci", "/api/v1/io/i2c",
-                   "/api/v1/io/spi", "/api/v1/io/platform-panel"});
-    for (const char* p :
-         {"/api/v1/io/i2c/scan?bus=0", "/api/v1/io/can/apply", "/api/v1/io/gpio/led0/toggle"}) {
-        r = h.send("POST", p, admin);
-        EXPECT_EQ(r.status, 200) << p << ": " << r.body;
-    }
+                  {"/api/v1/io", "/api/v1/io/usb", "/api/v1/io/pci", "/api/v1/io/platform-panel"});
 }
 
-TEST(Io, McuFirmwareSignature) {
-    EVP_PKEY* key = EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519");
-    ASSERT_NE(key, nullptr);
-    unsigned char pub[32];
-    std::size_t publen = sizeof pub;
-    ASSERT_EQ(EVP_PKEY_get_raw_public_key(key, pub, &publen), 1);
-    const std::string firmware = "fake-stm32-firmware-image-bytes-v1";
-    unsigned char sig[64];
-    std::size_t siglen = sizeof sig;
-    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-    ASSERT_EQ(EVP_DigestSignInit(ctx, nullptr, nullptr, nullptr, key), 1);
-    ASSERT_EQ(
-        EVP_DigestSign(ctx, sig, &siglen, reinterpret_cast<const unsigned char*>(firmware.data()),
-                       firmware.size()),
-        1);
-    EVP_MD_CTX_free(ctx);
-    EVP_PKEY_free(key);
-    const std::string sig_hex = wc::hex_encode(std::string(reinterpret_cast<char*>(sig), siglen));
-
-    wc::BoardManifest m;
-    m.platform = "zion";
-    m.peripherals = {
-        test::peripheral("mcu-stm32", "/dev/ttyACM0", wc::IoKind::Mcu,
-                         {{"firmware_pubkey_ed25519",
-                           wc::hex_encode(std::string(reinterpret_cast<char*>(pub), publen))}})};
-    Harness h(m);
-    const Client admin = h.boot_admin();
-    const std::string good = "/api/v1/io/mcu/firmware?version=1.0.0&signature=" + sig_hex;
-    const auto post = [&](const std::string& url, const std::string& body) {
-        return h.send("POST", url, admin, body, "application/octet-stream");
-    };
-    EXPECT_EQ(post(good, "tampered-firmware-bytes-different").status, 400);
-    EXPECT_EQ(post("/api/v1/io/mcu/firmware?version=1.0.0&signature=deadbeef", firmware).status,
-              400);
-    const auto r = post(good, firmware);
-    ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_EQ(r.json()["flashed"], false);
-    EXPECT_EQ(r.json()["bytes_written"], firmware.size());
-    EXPECT_TRUE(has(r.json()["reason"], "simulated"));
-    EXPECT_TRUE(wc::fs::exists(h.data("mcu-firmware/1.0.0.bin")));
-}
-
-TEST(Io, StaleIfMatchRejected) {
+TEST(Io, PinsGoThroughTheHardwareService) {
     Harness h;
     const Client admin = h.boot_admin();
-    const auto version = [&] {
-        return h.send("GET", "/api/v1/io", admin).json()["io_version"].get<std::string>();
+    add_user(h, admin, "watcher", "viewer");
+    h.istate.on_relay = [](const auto& in, auto& out) {
+        EXPECT_EQ(in.daemon(), "hardware");
+        const auto& op = in.command().op();
+        out.set_ok(true);
+        out.set_json_payload("{}");
+        if (op == "list-devices")
+            out.set_json_payload(R"([{"name":"relay-1","kind":"gpio","controls":["gpio_set"]},
+                                     {"name":"button","kind":"gpio","controls":[]},
+                                     {"name":"status","kind":"led","controls":["led_set"]},
+                                     {"name":"disk","kind":"storage","controls":[]}])");
+        if (op == "gpio-get" && has(in.command().json_args(), "relay-1"))
+            out.set_json_payload(R"({"value":true})");
+        if (op == "gpio-get" && has(in.command().json_args(), "button")) {
+            out.set_ok(false);
+            out.set_message("line is busy");
+        }
+        return grpc::Status::OK;
     };
-    const std::string stale = version();
-    Json body = wc::parse_json(R"({"serial":[],"serial_enabled":true,"can":[],
-        "can_enabled":true,"gpio":[],"gpio_enabled":true,"cameras":[],
-        "cameras_enabled":true,"mcu":null,"board_leds":{}})");
-    ASSERT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 200);
-    body["serial_enabled"] = false;
-    const auto put = [&](const std::string& match) {
-        return h.send("PUT", "/api/v1/io", admin, body, "application/json", {{"if-match", match}})
-            .status;
-    };
-    EXPECT_EQ(put(stale), 409);
-    EXPECT_EQ(put(version()), 200);
-}
+    const Json pins = h.send("GET", "/api/v1/io/pins", admin).json();
+    ASSERT_EQ(pins.size(), 3u);
+    EXPECT_EQ(pins[0]["value"], true);
+    EXPECT_EQ(pins[0]["settable"], true);
+    EXPECT_TRUE(pins[1]["value"].is_null());
+    EXPECT_EQ(pins[1]["error"], "line is busy");
+    EXPECT_EQ(pins[1]["settable"], false);
+    EXPECT_TRUE(pins[2]["value"].is_null());
 
-TEST(Io, SerialApplyAndConflicts) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    Json body = wc::parse_json(R"({"serial":[],"serial_enabled":true,"can":[],
-        "can_enabled":true,"gpio":[],"gpio_enabled":true,"cameras":[],
-        "cameras_enabled":true,"mcu":null,"board_leds":{}})");
-    const auto port = [](const char* device, int baud, const char* owner) {
-        return Json{{"device", device},
-                    {"enabled", true},
-                    {"baud", baud},
-                    {"mode", "rs232"},
-                    {"owner", owner}};
+    const auto set = [&](const Client& who, const std::string& name, const Json& body) {
+        return h.send("PUT", "/api/v1/io/pins/" + name, who, body).status;
     };
-    body["serial"] = {port("/dev/ttyTHS0", 115200, "customer")};
-    ASSERT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 200);
-    ASSERT_EQ(h.send("POST", "/api/v1/io/serial/apply", admin).status, 200);
-    EXPECT_TRUE(wc::fs::exists(h.dir / "etc/systemd/system/webconfig-serial-ttyTHS0.service"));
-    body["serial"] = {port("/dev/ttyTHS0", 115200, "console"),
-                      port("/dev/ttyTHS0", 9600, "customer")};
-    EXPECT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 409);
-    body["serial"] = {port("/dev/ttyS9", 9600, "unassigned")};
-    EXPECT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 400);
+    EXPECT_EQ(set(h.login("watcher"), "relay-1", {{"value", true}}), 403);
+    EXPECT_EQ(set(admin, "relay-1", {{"value", 1}}), 400);
+    EXPECT_EQ(set(admin, "disk", {{"value", true}}), 404);
+    EXPECT_EQ(set(admin, "relay-1", {{"value", false}}), 200);
+    EXPECT_EQ(h.istate.relays.back().command().op(), "gpio-set");
+    EXPECT_EQ(wc::parse_json(h.istate.relays.back().command().json_args()),
+              wc::parse_json(R"({"device":"relay-1","value":"false"})"));
+    EXPECT_EQ(set(admin, "status", {{"value", true}}), 200);
+    EXPECT_EQ(h.istate.relays.back().command().op(), "led-set");
+    h.istate.stop();
+    EXPECT_EQ(h.send("GET", "/api/v1/io/pins", admin).status, 503);
 }
 
 TEST(Services, ListComesFromTheDeviceService) {

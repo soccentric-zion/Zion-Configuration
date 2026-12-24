@@ -13,7 +13,7 @@ const KIND_LABEL = {
     can: 'CAN', gpio: 'GPIO', serial: 'Serial', i2c: 'I²C', spi: 'SPI', net: 'Ethernet', fpga: 'FPGA',
     mcu: 'MCU', camera: 'Camera', thermal: 'Thermal', led: 'LED', display: 'Display',
 };
-const KIND_PAGE = { can: 'can', gpio: 'gpio', serial: 'serial', mcu: 'mcu', camera: 'camera', net: 'wired', thermal: 'monitoring' };
+const KIND_PAGE = { gpio: 'gpio', camera: 'camera', net: 'wired', thermal: 'monitoring' };
 
 function isNvmeMount(mount) {
     return mount.physical === true && /^\/dev\/nvme\d+n\d+(p\d+)?$/.test(mount.source || '');

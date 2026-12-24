@@ -95,27 +95,6 @@ TEST(IoParsers, LspciAndMalformedLines) {
                     .empty());
 }
 
-TEST(IoParsers, I2cSpiGpio) {
-    const Json d = io::parse_i2cdetect(
-        1,
-        "     0 1 2 3 4 5 6 7 8 9 a b c d e f\n00: -- -- 03 UU -- -- -- -- -- -- -- -- -- "
-        "-- -- --\n");
-    ASSERT_GE(d.size(), 2u);
-    EXPECT_EQ(d[0]["address"], "0x02");
-    EXPECT_EQ(d[0]["status"], "responding");
-    EXPECT_EQ(d[1]["address"], "0x03");
-    EXPECT_EQ(d[1]["status"], "in-use");
-    EXPECT_EQ(io::parse_spidev_name("spidev0.1"), std::make_pair(0u, 1u));
-    EXPECT_FALSE(io::parse_spidev_name("spi0.0"));
-    const auto gpio = io::parse_gpio_device("gpiochip1 line 7");
-    ASSERT_TRUE(gpio);
-    EXPECT_EQ(gpio->first, "gpiochip1");
-    EXPECT_EQ(gpio->second, "7");
-    EXPECT_FALSE(io::parse_gpio_device("gpiochip1"));
-    EXPECT_FALSE(io::parse_gpio_device("gpiochip1 offset 7"));
-    EXPECT_FALSE(io::parse_gpio_device(""));
-}
-
 TEST(Network, LiveStateTellsWirelessAndPhysicalLinks) {
     test::TempDir d;
     wc::make_dirs(d / "sys/class/net/end0/device");

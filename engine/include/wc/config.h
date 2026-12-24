@@ -105,72 +105,6 @@ struct SecurityConfig {
     }
 };
 
-struct SerialPort {
-    std::string device;
-    bool enabled = false;
-    std::uint32_t baud = 0;
-    std::string mode;
-    std::string owner;
-};
-
-struct CanInterface {
-    std::string name;
-    bool enabled = false;
-    std::uint32_t bitrate = 0;
-    bool fd = false;
-    std::uint32_t data_bitrate = 0;
-    bool listen_only = false;
-    std::uint32_t restart_ms = 0;
-    bool up_on_boot = false;
-};
-
-struct GpioPin {
-    std::string name;
-    bool enabled = false;
-    std::string direction;
-    bool active_low = false;
-    std::optional<bool> initial_state;
-};
-
-struct CameraConfig {
-    std::string name;
-    bool enabled = false;
-};
-
-struct McuConfig {
-    std::string kind;
-    bool enabled = false;
-    OptString firmware_version;
-    Json settings = Json::object();
-};
-
-struct AppLedConfig {
-    bool enabled = false;
-    OptString led;
-    OptString service;
-};
-
-struct BoardLedConfig {
-    bool enabled = false;
-    OptString system_led;
-    OptString os_led;
-    OptString hardware_led;
-    AppLedConfig app;
-};
-
-struct IoConfig {
-    std::vector<SerialPort> serial;
-    bool serial_enabled = false;
-    std::vector<CanInterface> can;
-    bool can_enabled = false;
-    std::vector<GpioPin> gpio;
-    bool gpio_enabled = false;
-    std::vector<CameraConfig> cameras;
-    bool cameras_enabled = false;
-    std::optional<McuConfig> mcu;
-    BoardLedConfig board_leds;
-};
-
 struct Config {
     SystemConfig system;
     ServicesConfig services;
@@ -178,7 +112,6 @@ struct Config {
     MonitoringConfig monitoring;
     AlertsConfig alerts;
     SecurityConfig security;
-    IoConfig io;
     Json app_settings = Json::object();
 };
 
@@ -201,14 +134,6 @@ WC_JSON(AlertRule)
 WC_JSON(AlertsConfig)
 WC_JSON(CertMeta)
 WC_JSON(SecurityConfig)
-WC_JSON(SerialPort)
-WC_JSON(CanInterface)
-WC_JSON(GpioPin)
-WC_JSON(CameraConfig)
-WC_JSON(McuConfig)
-WC_JSON(AppLedConfig)
-WC_JSON(BoardLedConfig)
-WC_JSON(IoConfig)
 WC_JSON(Config)
 #undef WC_JSON
 

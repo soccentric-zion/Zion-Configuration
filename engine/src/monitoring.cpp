@@ -6,7 +6,6 @@
 #include <ctime>
 #include <sstream>
 
-#include "wc/applier.h"
 #include "wc/process.h"
 
 namespace wc {

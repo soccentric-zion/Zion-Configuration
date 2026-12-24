@@ -1,9 +1,9 @@
 #include <algorithm>
 
 #include "api.h"
-#include "wc/applier.h"
 #include "wc/backup.h"
 #include "wc/crypto.h"
+#include "wc/process.h"
 
 namespace wcd::api::updates {
 namespace {

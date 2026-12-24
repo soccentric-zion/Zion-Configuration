@@ -33,13 +33,9 @@ export const NAV = [
 
   { id: 'time', label: 'Clock', icon: 'clock', section: 'time', key: 't', loader: () => import('./time.js') },
 
-  { id: 'can', label: 'CAN', icon: 'network', section: 'hardware', key: 'z', requires: 'can', loader: () => import('./can.js'), adminOnly: true },
-  { id: 'gpio', label: 'GPIO', icon: 'io', section: 'hardware', key: 'd', requires: 'gpio', loader: () => import('./gpio.js'), adminOnly: true },
-  { id: 'serial', label: 'Serial', icon: 'cable', section: 'hardware', key: 'w', requires: 'serial', loader: () => import('./serial.js'), adminOnly: true },
-  { id: 'mcu', label: 'MCU', icon: 'cpu', section: 'hardware', key: 'q', requires: 'mcu', loader: () => import('./mcu.js') },
+  { id: 'gpio', label: 'GPIO & LEDs', icon: 'io', section: 'hardware', key: 'd', loader: () => import('./gpio.js') },
   { id: 'camera', label: 'Camera', icon: 'camera', section: 'hardware', key: 'k', requires: 'camera', loader: () => import('./camera.js') },
   { id: 'display', label: 'Display', icon: 'monitor', section: 'hardware', key: 'i', loader: () => import('./display.js') },
-  { id: 'leds', label: 'LEDs', icon: 'lightbulb', section: 'hardware', key: '1', loader: () => import('./leds.js'), adminOnly: true },
   { id: 'usb', label: 'USB', icon: 'usb', section: 'hardware', key: 'x', loader: () => import('./usb.js') },
   { id: 'pci', label: 'PCI', icon: 'io', section: 'hardware', key: 'y', loader: () => import('./pci.js') },
 

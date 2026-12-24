@@ -53,15 +53,4 @@ config_defaults:
   security:
     idle_timeout_secs: 900
     certificates: []
-  io:
-    serial: []
-    serial_enabled: true
-    can: []
-    can_enabled: true
-    gpio: []
-    gpio_enabled: true
-    cameras: []
-    cameras_enabled: true
-    mcu: null
-    board_leds: {}
   app_settings: {}

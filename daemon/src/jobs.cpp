@@ -1,8 +1,8 @@
 #include "jobs.h"
 
 #include "http.h"
-#include "wc/applier.h"
 #include "wc/log.h"
+#include "wc/process.h"
 
 namespace wcd {
 namespace {
@@ -25,7 +25,7 @@ wc::fs::path stage_payload(const wc::Sysroot& root, const wc::AlertEvent& event,
 void send(const std::string& cmd, const std::vector<std::string>& args, const std::string& what) {
     try {
         wc::run_cmd(cmd, args);
-    } catch (const wc::ApplyError& e) {
+    } catch (const wc::CommandError& e) {
         spdlog::warn("{} failed: {}", what, e.what());
     }
 }

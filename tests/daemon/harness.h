@@ -65,8 +65,8 @@ public:
         auto state = wcd::build_state(root);
         state->schema = schema ? *schema : wc::Schema::permissive();
         state->manifest = std::move(manifest);
-        state->engine = std::make_unique<wcd::Engine>(wc::ConfigStore(root, state->schema), root,
-                                                      state->manifest.peripherals);
+        state->engine =
+            std::make_unique<wcd::Engine>(wcd::Engine{wc::ConfigStore(root, state->schema), root});
         state->upload.reset();
         state->istate = std::make_unique<wc::IstateClient>(istate.socket());
         state->settings = std::make_unique<wcd::Settings>(*state->istate);

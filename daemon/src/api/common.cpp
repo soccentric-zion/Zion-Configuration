@@ -85,12 +85,6 @@ void Ctx::audit(const std::string& action, const std::optional<std::string>& det
     }
 }
 
-wc::ApplyOutcome Ctx::apply_and_audit(const std::string& applier_id) const {
-    const auto outcome = engine().apply(applier_id);
-    audit(applier_id + ".apply", outcome.describe());
-    return outcome;
-}
-
 Json Ctx::body_json() const {
     std::string type(req.header("content-type"));
     type = wc::trim(type.substr(0, type.find(';')));

@@ -25,7 +25,6 @@ struct Ctx {
     }
     void audit(const std::string& action,
                const std::optional<std::string>& detail = std::nullopt) const;
-    wc::ApplyOutcome apply_and_audit(const std::string& applier_id) const;
 
     // The JSON request body; rejects with 415, 400 or 422.
     Json body_json() const;
@@ -156,23 +155,13 @@ WC_HANDLER(delete_cert);
 }  // namespace security
 namespace io {
 WC_HANDLER(get);
-WC_HANDLER(put);
 WC_HANDLER(usb_devices);
 WC_HANDLER(pci_devices);
-WC_HANDLER(i2c_devices);
-WC_HANDLER(spi_devices);
-WC_HANDLER(apply_can);
-WC_HANDLER(apply_serial);
-WC_HANDLER(toggle_gpio);
-WC_HANDLER(i2c_scan);
-WC_HANDLER(mcu);
-WC_HANDLER(mcu_firmware);
+WC_HANDLER(pins);
+WC_HANDLER(set_pin);
 WC_HANDLER(platform_panel);
 Json parse_lsusb(const std::string& output);
 Json parse_lspci(const std::string& output);
-Json parse_i2cdetect(unsigned bus, const std::string& output);
-std::optional<std::pair<unsigned, unsigned>> parse_spidev_name(const std::string& name);
-std::optional<std::pair<std::string, std::string>> parse_gpio_device(const std::string& device);
 }  // namespace io
 }  // namespace api
 #undef WC_HANDLER

@@ -194,155 +194,6 @@ void from_json(const Json& j, SecurityConfig& v) {
     field(j, "certificates", v.certificates, d.certificates);
 }
 
-void to_json(Json& j, const SerialPort& v) {
-    j = Json::object();
-    j["device"] = encode(v.device);
-    j["enabled"] = encode(v.enabled);
-    j["baud"] = encode(v.baud);
-    j["mode"] = encode(v.mode);
-    j["owner"] = encode(v.owner);
-}
-void from_json(const Json& j, SerialPort& v) {
-    expect_object(j);
-    const SerialPort d{};  // value of an absent section
-    required(j, "device", v.device);
-    field(j, "enabled", v.enabled, true);
-    field(j, "baud", v.baud, d.baud);
-    field(j, "mode", v.mode, d.mode);
-    field(j, "owner", v.owner, "unassigned");
-}
-
-void to_json(Json& j, const CanInterface& v) {
-    j = Json::object();
-    j["name"] = encode(v.name);
-    j["enabled"] = encode(v.enabled);
-    j["bitrate"] = encode(v.bitrate);
-    j["fd"] = encode(v.fd);
-    j["data_bitrate"] = encode(v.data_bitrate);
-    j["listen_only"] = encode(v.listen_only);
-    j["restart_ms"] = encode(v.restart_ms);
-    j["up_on_boot"] = encode(v.up_on_boot);
-}
-void from_json(const Json& j, CanInterface& v) {
-    expect_object(j);
-    const CanInterface d{};  // value of an absent section
-    required(j, "name", v.name);
-    field(j, "enabled", v.enabled, true);
-    field(j, "bitrate", v.bitrate, d.bitrate);
-    field(j, "fd", v.fd, d.fd);
-    field(j, "data_bitrate", v.data_bitrate, d.data_bitrate);
-    field(j, "listen_only", v.listen_only, d.listen_only);
-    field(j, "restart_ms", v.restart_ms, d.restart_ms);
-    field(j, "up_on_boot", v.up_on_boot, d.up_on_boot);
-}
-
-void to_json(Json& j, const GpioPin& v) {
-    j = Json::object();
-    j["name"] = encode(v.name);
-    j["enabled"] = encode(v.enabled);
-    j["direction"] = encode(v.direction);
-    j["active_low"] = encode(v.active_low);
-    j["initial_state"] = encode(v.initial_state);
-}
-void from_json(const Json& j, GpioPin& v) {
-    expect_object(j);
-    const GpioPin d{};  // value of an absent section
-    required(j, "name", v.name);
-    field(j, "enabled", v.enabled, true);
-    field(j, "direction", v.direction, d.direction);
-    field(j, "active_low", v.active_low, d.active_low);
-    field(j, "initial_state", v.initial_state, d.initial_state);
-}
-
-void to_json(Json& j, const CameraConfig& v) {
-    j = Json::object();
-    j["name"] = encode(v.name);
-    j["enabled"] = encode(v.enabled);
-}
-void from_json(const Json& j, CameraConfig& v) {
-    expect_object(j);
-    const CameraConfig d{};  // value of an absent section
-    required(j, "name", v.name);
-    field(j, "enabled", v.enabled, true);
-}
-
-void to_json(Json& j, const McuConfig& v) {
-    j = Json::object();
-    j["kind"] = encode(v.kind);
-    j["enabled"] = encode(v.enabled);
-    j["firmware_version"] = encode(v.firmware_version);
-    j["settings"] = encode(v.settings);
-}
-void from_json(const Json& j, McuConfig& v) {
-    expect_object(j);
-    const McuConfig d{};  // value of an absent section
-    required(j, "kind", v.kind);
-    field(j, "enabled", v.enabled, true);
-    field(j, "firmware_version", v.firmware_version, d.firmware_version);
-    field(j, "settings", v.settings, Json::object());
-    expect_object(v.settings);
-}
-
-void to_json(Json& j, const AppLedConfig& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["led"] = encode(v.led);
-    j["service"] = encode(v.service);
-}
-void from_json(const Json& j, AppLedConfig& v) {
-    expect_object(j);
-    const AppLedConfig d{};  // value of an absent section
-    field(j, "enabled", v.enabled, d.enabled);
-    field(j, "led", v.led, d.led);
-    field(j, "service", v.service, d.service);
-}
-
-void to_json(Json& j, const BoardLedConfig& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["system_led"] = encode(v.system_led);
-    j["os_led"] = encode(v.os_led);
-    j["hardware_led"] = encode(v.hardware_led);
-    j["app"] = encode(v.app);
-}
-void from_json(const Json& j, BoardLedConfig& v) {
-    expect_object(j);
-    const BoardLedConfig d{};  // value of an absent section
-    field(j, "enabled", v.enabled, true);
-    field(j, "system_led", v.system_led, d.system_led);
-    field(j, "os_led", v.os_led, d.os_led);
-    field(j, "hardware_led", v.hardware_led, d.hardware_led);
-    field(j, "app", v.app, d.app);
-}
-
-void to_json(Json& j, const IoConfig& v) {
-    j = Json::object();
-    j["serial"] = encode(v.serial);
-    j["serial_enabled"] = encode(v.serial_enabled);
-    j["can"] = encode(v.can);
-    j["can_enabled"] = encode(v.can_enabled);
-    j["gpio"] = encode(v.gpio);
-    j["gpio_enabled"] = encode(v.gpio_enabled);
-    j["cameras"] = encode(v.cameras);
-    j["cameras_enabled"] = encode(v.cameras_enabled);
-    j["mcu"] = encode(v.mcu);
-    j["board_leds"] = encode(v.board_leds);
-}
-void from_json(const Json& j, IoConfig& v) {
-    expect_object(j);
-    const IoConfig d{};  // value of an absent section
-    field(j, "serial", v.serial, d.serial);
-    field(j, "serial_enabled", v.serial_enabled, true);
-    field(j, "can", v.can, d.can);
-    field(j, "can_enabled", v.can_enabled, true);
-    field(j, "gpio", v.gpio, d.gpio);
-    field(j, "gpio_enabled", v.gpio_enabled, true);
-    field(j, "cameras", v.cameras, d.cameras);
-    field(j, "cameras_enabled", v.cameras_enabled, true);
-    field(j, "mcu", v.mcu, d.mcu);
-    field(j, "board_leds", v.board_leds, d.board_leds);
-}
-
 void to_json(Json& j, const Config& v) {
     j = Json::object();
     j["system"] = encode(v.system);
@@ -351,7 +202,6 @@ void to_json(Json& j, const Config& v) {
     j["monitoring"] = encode(v.monitoring);
     j["alerts"] = encode(v.alerts);
     j["security"] = encode(v.security);
-    j["io"] = encode(v.io);
     j["app_settings"] = encode(v.app_settings);
 }
 void from_json(const Json& j, Config& v) {
@@ -363,14 +213,13 @@ void from_json(const Json& j, Config& v) {
     field(j, "monitoring", v.monitoring, d.monitoring);
     field(j, "alerts", v.alerts, d.alerts);
     field(j, "security", v.security, d.security);
-    field(j, "io", v.io, d.io);
     field(j, "app_settings", v.app_settings, Json::object());
     expect_object(v.app_settings);
 }
 
 std::vector<std::string> moved_to_istate(const Json& config) {
     std::vector<std::string> out;
-    for (const char* path : {"/network", "/logs", "/security/wireguard", "/system/hostname",
+    for (const char* path : {"/network", "/logs", "/io", "/security/wireguard", "/system/hostname",
                              "/system/hardware_revision", "/system/serial_number", "/system/time",
                              "/system/ssh", "/system/ntp_servers"})
         if (config.contains(Json::json_pointer(path))) out.push_back(path);

@@ -10,7 +10,6 @@
 #include "api/api.h"
 #include "jobs.h"
 #include "manifests.h"
-#include "wc/appliers.h"
 #include "wc/crypto.h"
 
 namespace wcd {
@@ -115,17 +114,10 @@ const std::vector<Route>& routes() {
         {"POST", "/security/certs", a::security::upload_cert, 64 * 1024},
         {"DELETE", "/security/certs/:", a::security::delete_cert},
         {"GET", "/io", a::io::get},
-        {"PUT", "/io", a::io::put},
         {"GET", "/io/usb", a::io::usb_devices},
         {"GET", "/io/pci", a::io::pci_devices},
-        {"GET", "/io/i2c", a::io::i2c_devices},
-        {"GET", "/io/spi", a::io::spi_devices},
-        {"POST", "/io/can/apply", a::io::apply_can},
-        {"POST", "/io/serial/apply", a::io::apply_serial},
-        {"POST", "/io/gpio/:/toggle", a::io::toggle_gpio},
-        {"POST", "/io/i2c/scan", a::io::i2c_scan},
-        {"GET", "/io/mcu", a::io::mcu},
-        {"POST", "/io/mcu/firmware", a::io::mcu_firmware, 4 * 1024 * 1024 + 1},
+        {"GET", "/io/pins", a::io::pins},
+        {"PUT", "/io/pins/:", a::io::set_pin},
         {"GET", "/io/platform-panel", a::io::platform_panel},
     };
     return table;
@@ -343,8 +335,7 @@ Response guarded(F&& f) {
         if (e.kind() == K::Validation) return error_response(400, e.message());
         if (e.kind() == K::NotFound) return error_response(404, "not found");
         return error_response(e.kind() == K::Version ? 409 : 422, e.what());
-    } catch (const wc::ApplyError& e) {
-        if (e.kind() == wc::ApplyError::Kind::Validation) return error_response(400, e.message());
+    } catch (const wc::CommandError& e) {
         return error_response(422, e.what());
     } catch (const wc::UserError& e) {
         using K = wc::UserError::Kind;
@@ -546,67 +537,6 @@ void LoginThrottle::record_success(const std::string& username) {
     attempts_.erase(username);
 }
 
-Engine::Engine(wc::ConfigStore s, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals)
-    : store(std::move(s)), sysroot(std::move(root)), appliers_(wc::all_appliers(peripherals)) {}
-
-const wc::Applier* Engine::find(const std::string& id) const {
-    for (const auto& a : appliers_)
-        if (id == a->id()) return a.get();
-    return nullptr;
-}
-
-const wc::Applier& Engine::need(const std::string& id) const {
-    const wc::Applier* a = find(id);
-    if (!a) throw ApiError::not_found();
-    return *a;
-}
-
-void Engine::validate(const std::string& id) const {
-    const wc::Config cfg = load();
-    need(id).validate(sysroot, cfg);
-}
-
-wc::ApplyOutcome Engine::apply(const std::string& id) {
-    const wc::Config cfg = load();
-    const wc::ApplyOutcome outcome = need(id).apply(sysroot, cfg);
-    if (outcome.provisional)
-        set_pending({id, outcome.confirm_window_secs, std::chrono::steady_clock::now()});
-    return outcome;
-}
-
-void Engine::rollback(const std::string& id) const { need(id).rollback(sysroot); }
-
-void Engine::set_pending(const PendingConfirm& p) {
-    std::lock_guard lock(mu_);
-    pending_ = p;
-}
-
-std::optional<PendingConfirm> Engine::take_pending() {
-    std::lock_guard lock(mu_);
-    auto out = std::move(pending_);
-    pending_.reset();
-    return out;
-}
-
-bool Engine::tick_confirm() {
-    std::optional<PendingConfirm> expired;
-    {
-        std::lock_guard lock(mu_);
-        if (!pending_ || std::chrono::steady_clock::now() - pending_->started_at <
-                             std::chrono::seconds(pending_->window_secs))
-            return false;
-        expired = std::move(pending_);
-        pending_.reset();
-    }
-    spdlog::warn("commit/confirm window expired — rolling back {}", expired->applier_id);
-    try {
-        rollback(expired->applier_id);
-    } catch (const std::exception& e) {
-        spdlog::error("rollback of {} failed: {}", expired->applier_id, e.what());
-    }
-    return true;
-}
-
 std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     const auto share = root.share_dir();
     const auto dir = root.webconfig_dir();
@@ -621,7 +551,7 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     state->manifest = load_manifest(root);
     wc::ConfigStore store(root, state->schema,
                           state->manifest.config_defaults.value_or(wc::Config{}));
-    state->engine = std::make_unique<Engine>(std::move(store), root, state->manifest.peripherals);
+    state->engine = std::make_unique<Engine>(Engine{std::move(store), root});
     state->users_path = dir / "config.db";
     const char* code_file = std::getenv("WEBCONFIG_SETUP_CODE_FILE");
     state->setup_code = std::make_unique<SetupCode>(

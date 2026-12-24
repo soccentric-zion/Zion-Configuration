@@ -175,17 +175,6 @@ void serve(App& app, const ServerOptions& options) {
         },
         [] {});
 
-    // Commit/confirm rollback and alert evaluation.
-    std::thread([&app] {
-        for (unsigned tick = 1;; ++tick) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-            try {
-                app.state().engine->tick_confirm();
-            } catch (const std::exception& e) {
-                spdlog::error("confirm timer: {}", e.what());
-            }
-        }
-    }).detach();
     // Certificate renewal, also once the clock turns out to have been wrong.
     std::thread([options] {
         for (;;) {

@@ -12,10 +12,10 @@
 #include "setup_code.h"
 #include "upload.h"
 #include "wc/alert.h"
-#include "wc/applier.h"
 #include "wc/audit.h"
 #include "wc/istate.h"
 #include "wc/manifest.h"
+#include "wc/process.h"
 #include "wc/schema.h"
 #include "wc/store.h"
 #include "wc/users.h"
@@ -61,39 +61,15 @@ private:
     std::map<std::string, Attempt> attempts_;
 };
 
-struct PendingConfirm {
-    std::string applier_id;
-    std::uint64_t window_secs = 0;
-    std::chrono::steady_clock::time_point started_at;
-};
-
-// Store, appliers and the commit/confirm window.
-class Engine {
-public:
-    Engine(wc::ConfigStore store, wc::Sysroot root, const std::vector<wc::Peripheral>& peripherals);
+// The UI's own settings.
+struct Engine {
+    wc::ConfigStore store;
+    wc::Sysroot sysroot;
 
     wc::Config load() const { return store.load().config; }
     wc::Config update(const std::function<void(wc::Config&)>& f) const {
         return store.update(f).config;
     }
-    bool has_applier(const std::string& id) const { return find(id) != nullptr; }
-    void validate(const std::string& applier_id) const;
-    wc::ApplyOutcome apply(const std::string& applier_id);
-    void rollback(const std::string& applier_id) const;
-    void set_pending(const PendingConfirm& p);
-    std::optional<PendingConfirm> take_pending();
-    // Rolls back an expired provisional apply; true if one expired.
-    bool tick_confirm();
-
-    wc::ConfigStore store;
-    wc::Sysroot sysroot;
-
-private:
-    const wc::Applier* find(const std::string& id) const;
-    const wc::Applier& need(const std::string& id) const;
-    std::vector<std::unique_ptr<wc::Applier>> appliers_;
-    std::mutex mu_;
-    std::optional<PendingConfirm> pending_;
 };
 
 struct AppState {
