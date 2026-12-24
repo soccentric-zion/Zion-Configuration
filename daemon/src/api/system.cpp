@@ -235,6 +235,13 @@ Response factory_reset(Ctx& c) {
                                    e.what());
             }
             remove_best_effort(dir / "users.json", false, failures);
+            // The next owner proves possession with a new code.
+            try {
+                c.app.setup_code->renew();
+            } catch (const std::system_error& e) {
+                spdlog::error("factory reset: no new setup code: {}", e.what());
+                failures.push_back(std::string("setup code: ") + e.what());
+            }
         }
     }
     if (!failures.empty())

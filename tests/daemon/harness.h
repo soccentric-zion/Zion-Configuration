@@ -46,6 +46,12 @@ struct Payload {
     std::string text;
 };
 
+inline constexpr const char* kSetupCode = "K7PXW3MNQA";
+
+inline Json claim_body(const std::string& code = kSetupCode, const std::string& name = "admin") {
+    return {{"username", name}, {"password", "password1"}, {"setup_code", code}};
+}
+
 struct Client {
     std::string cookie;
     std::string csrf;
@@ -65,6 +71,7 @@ public:
                                           state->manifest.peripherals, state->manifest.wifi_radio);
         if (systemd) state->systemd = std::move(systemd);
         put(dir / "static/index.html", "<html>index</html>");
+        put(data("setup-code"), std::string(kSetupCode) + "\n");
         app = std::make_unique<wcd::App>(std::move(state), dir / "static");
     }
 
@@ -100,8 +107,7 @@ public:
     }
 
     Client boot_admin() {
-        const Reply r = send("POST", "/api/v1/auth/first-boot", {},
-                             Json{{"username", "admin"}, {"password", "password1"}});
+        const Reply r = send("POST", "/api/v1/auth/first-boot", {}, claim_body());
         EXPECT_EQ(r.status, 200) << r.body;
         return session(r.cookie);
     }

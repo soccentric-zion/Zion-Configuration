@@ -82,7 +82,18 @@ make run-mock        # run against a throw-away fake sysroot
 `WEBCONFIG_PLAIN_HTTP` (`1` serves the UI there instead of redirecting; set on
 the target), `WEBCONFIG_DATA_DIR`
 (`/data`), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
-`WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read).
+`WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read),
+`WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`).
+
+## First administrator
+
+Creating the first administrator needs the setup code in
+`WEBCONFIG_SETUP_CODE_FILE`. On a device the image writes it on first boot and
+shows it on the serial console; `make run` and `make run-mock` print one. After
+five wrong codes there is a 60 s pause, and restarting the daemon does not give
+more tries. The file is deleted once the administrator exists. Without the file
+the daemon refuses to create an administrator. A factory reset that removes the
+users writes a new code.
 
 ## Deploying (Yocto)
 

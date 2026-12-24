@@ -1,5 +1,9 @@
 #include "wc/fs.h"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cerrno>
 #include <cstdio>
 #include <memory>
@@ -45,6 +49,37 @@ void write_file(const fs::path& p, const std::string& data) {
     if (!f) fail(p);
     if (std::fwrite(data.data(), 1, data.size(), f.get()) != data.size()) fail(p);
     if (std::fflush(f.get()) != 0) fail(p);
+}
+
+void write_private_file(const fs::path& p, const std::string& data) {
+    fs::path tmp = p;
+    tmp += ".new";
+    const auto sync_close = [](int fd) {
+        const bool synced = ::fsync(fd) == 0;
+        return ::close(fd) == 0 && synced;
+    };
+    errno = 0;
+    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) fail(tmp);
+    bool ok = ::fchmod(fd, 0600) == 0;
+    std::size_t done = 0;
+    while (ok && done < data.size()) {
+        const ssize_t n = ::write(fd, data.data() + done, data.size() - done);
+        if (n > 0)
+            done += static_cast<std::size_t>(n);
+        else
+            ok = n < 0 && errno == EINTR;
+    }
+    ok = sync_close(fd) && ok;
+    if (!ok || ::rename(tmp.c_str(), p.c_str()) != 0) {
+        const int why = errno;
+        ::unlink(tmp.c_str());
+        errno = why;
+        fail(p);
+    }
+    const auto parent = p.has_parent_path() ? p.parent_path() : fs::path(".");
+    const int dir = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dir < 0 || !sync_close(dir)) fail(parent);
 }
 
 void make_dirs(const fs::path& p) { fs::create_directories(p); }

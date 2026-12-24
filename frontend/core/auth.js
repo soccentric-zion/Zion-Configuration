@@ -21,7 +21,8 @@ function saveRememberedUsername(form) {
 }
 
 export function createAuthController({ authScreen, appShell, topbar, onRender }) {
-    function showFirstBoot() {
+    function showFirstBoot(codeAvailable) {
+        document.getElementById('setup-code-missing').hidden = codeAvailable;
         authScreen.hidden = false;
         appShell.hidden = true;
         document.getElementById('first-boot').hidden = false;
@@ -57,7 +58,7 @@ export function createAuthController({ authScreen, appShell, topbar, onRender })
         try {
             const me = await api.get('/api/v1/auth/whoami');
             if (me && me.csrf) setCsrf(me.csrf);
-            if (me && me.first_boot) return showFirstBoot();
+            if (me && me.first_boot) return showFirstBoot(me.setup_code_available !== false);
             if (me && me.username) {
                 Store.setAuth(me.username, me.role);
                 return enterApp();
@@ -78,6 +79,7 @@ export function createAuthController({ authScreen, appShell, topbar, onRender })
         await api.post('/api/v1/auth/first-boot', {
             username: form.username.value,
             password: form.password.value,
+            setup_code: form.setup_code.value.trim(),
         });
         await bootstrap();
     });

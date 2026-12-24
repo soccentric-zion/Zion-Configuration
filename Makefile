@@ -40,13 +40,19 @@ fmt: ## Format the sources in place
 	$(IN_BUILD) sh -c "$(SOURCES) | xargs clang-format -i"
 
 run: docker-build ## Run the image, persistent state in ./data (https://localhost:$$WEBCONFIG_PORT)
-	@mkdir -p data
+	@mkdir -p data/webconfig
+	@# On a device the image writes this code and shows it on the serial console.
+	@f=data/webconfig/setup-code; [ -e data/webconfig/config.db ] || [ -e $$f ] || \
+		(umask 077; LC_ALL=C tr -dc 'A-HJ-NP-Z2-9' </dev/urandom | head -c 10 >$$f)
+	@[ ! -e data/webconfig/setup-code ] || echo "Setup code: $$(cat data/webconfig/setup-code)"
 	docker run --rm -i $(DOCKER_TTY) -u $(shell id -u):$(shell id -g) -p "$$WEBCONFIG_PORT:8443" \
 		-v $(CURDIR)/data:/data zion-webconfigd
 
 run-mock: docker-build ## Run against a throw-away fake sysroot (mock backends, no hardware)
 	docker run --rm -i $(DOCKER_TTY) -p "$$WEBCONFIG_PORT:8443" \
-		-e WEBCONFIG_SYSROOT=/tmp/sysroot -e WEBCONFIG_DATA_DIR=/tmp/sysroot/data zion-webconfigd
+		-e WEBCONFIG_SYSROOT=/tmp/sysroot -e WEBCONFIG_DATA_DIR=/tmp/sysroot/data \
+		-e WEBCONFIG_SETUP_CODE_FILE=/tmp/setup-code --entrypoint sh zion-webconfigd -c \
+		'umask 077; LC_ALL=C tr -dc A-HJ-NP-Z2-9 </dev/urandom | head -c 10 >/tmp/setup-code; echo "Setup code: $$(cat /tmp/setup-code)"; exec webconfigd'
 
 # Stop the process holding the default daemon port, or an overridden
 # WEBCONFIG_PORT. A clear port is already in the desired state.

@@ -18,6 +18,9 @@
         <h1>Create an administrator</h1>
         <p class="lede">This device ships without a password. Create the first administrator to continue.</p>
         <form id="first-boot-form" class="stack">
+          <p id="setup-code-missing" class="error-text" hidden>This device has no setup code, so an administrator cannot be created yet. Restart it and read the code on the serial console.</p>
+          <label class="field"><span class="field-label">Setup code</span><input class="input mono" name="setup_code" required autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <span class="field-help">Shown above the login prompt on the device’s serial console. It works once.</span></label>
           <label class="field"><span class="field-label">Username</span><input class="input" name="username" required autocomplete="username" /></label>
           <label class="field"><span class="field-label">Password</span><input class="input" name="password" type="password" minlength="8" required
               autocomplete="new-password" /></label>

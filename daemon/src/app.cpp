@@ -284,13 +284,15 @@ Response whoami(Ctx& c) {
     return json_response({{"username", session ? Json(session->username) : Json(nullptr)},
                           {"role", session ? Json(session->role) : Json(nullptr)},
                           {"csrf", csrf_token(session ? id : std::string(kAnonymousSession))},
-                          {"first_boot", first_boot}});
+                          {"first_boot", first_boot},
+                          {"setup_code_available", c.app.setup_code->available()}});
 }
 
 Response first_boot(Ctx& c) {
-    const auto f = c.body_strings({"username", "password"});
+    const auto f = c.body_strings({"username", "password", "setup_code"});
     if (f[0].empty() || f[1].size() < 8)
         throw ApiError::bad_request("username required and password >= 8 chars");
+    const std::lock_guard claim(c.app.setup_code->claim);
     wc::UserStore users;
     try {
         users = c.app.load_users();
@@ -298,6 +300,7 @@ Response first_boot(Ctx& c) {
         throw ApiError::internal();
     }
     if (!users.needs_first_boot_admin()) throw ApiError::conflict("first-boot already completed");
+    c.app.setup_code->check(f[2]);
     try {
         users.add(f[0], f[1], wc::Role::Admin);
     } catch (const wc::UserError& e) {
@@ -308,6 +311,7 @@ Response first_boot(Ctx& c) {
     } catch (const wc::UserError&) {
         throw ApiError::internal();
     }
+    c.app.setup_code->retire();
     c.user = f[0];
     c.audit("auth.first-boot");
     return signed_in(c.app, c.req, f[0], wc::role_name(wc::Role::Admin));
@@ -577,6 +581,16 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     state->engine = std::make_unique<Engine>(std::move(store), root, state->manifest.peripherals,
                                              state->manifest.wifi_radio);
     state->users_path = dir / "config.db";
+    const char* code_file = std::getenv("WEBCONFIG_SETUP_CODE_FILE");
+    state->setup_code = std::make_unique<SetupCode>(
+        code_file && *code_file ? wc::fs::path(code_file) : dir / "setup-code", dir / "config.db");
+    try {
+        // Power may have failed between creating the administrator and this.
+        if (!state->load_users().needs_first_boot_admin() && state->setup_code->available())
+            state->setup_code->retire();
+    } catch (const wc::UserError& e) {
+        spdlog::error("cannot read the user store: {}", e.what());
+    }
     state->audit = std::make_unique<wc::AuditLog>(dir / "config.db", 256 * 1024);
     state->update_backend = make_update_backend(root);
     state->systemd = make_systemd(root);

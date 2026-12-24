@@ -1,0 +1,42 @@
+// Proof of physical possession for creating the first administrator: a code
+// that the image shows only on the serial console.
+#pragma once
+#include <chrono>
+#include <mutex>
+#include <string>
+
+#include "wc/fs.h"
+
+namespace wcd {
+
+class SetupCode {
+public:
+    static constexpr int kTriesPerRound = 5;
+
+    // `file` holds the code; failed tries are counted in the database `db`.
+    SetupCode(wc::fs::path file, wc::fs::path db,
+              std::chrono::seconds pause = std::chrono::seconds(60));
+
+    // Whether a usable code is on disk.
+    bool available() const;
+    // Throws ApiError unless `given` is the code. Every fifth failure starts a
+    // pause. The count is stored before the comparison, and a round that was
+    // used up starts its pause again after a restart, so restarting the daemon
+    // never gives extra tries.
+    void check(const std::string& given);
+    // Removes the code and the count once an administrator exists.
+    void retire();
+    // Writes a new code (the owner released the device).
+    void renew();
+
+    // Held for the whole claim, so exactly one of several claims wins.
+    std::mutex claim;
+
+private:
+    wc::fs::path file_;
+    wc::fs::path db_;
+    std::chrono::seconds pause_;
+    std::chrono::steady_clock::time_point paused_at_;
+};
+
+}  // namespace wcd

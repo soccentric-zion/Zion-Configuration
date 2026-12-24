@@ -9,6 +9,7 @@
 
 #include "backends.h"
 #include "http.h"
+#include "setup_code.h"
 #include "wc/alert.h"
 #include "wc/applier.h"
 #include "wc/audit.h"
@@ -103,6 +104,7 @@ struct AppState {
     std::unique_ptr<wc::UpdateBackend> update_backend;
     std::unique_ptr<Systemd> systemd;
     wc::fs::path users_path;
+    std::unique_ptr<SetupCode> setup_code;
     LoginThrottle login_throttle;
     Sessions sessions;
     std::atomic<int> sse_connections{0};

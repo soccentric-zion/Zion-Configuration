@@ -3,6 +3,9 @@
 #include <sqlite3.h>
 #include <sys/stat.h>
 
+#include <atomic>
+#include <thread>
+
 #include "harness.h"
 #include "tls.h"
 
@@ -99,8 +102,7 @@ TEST(Auth, FirstBootGateBlocksUntilAdminExists) {
 
 TEST(Auth, FirstBootCreatesAdminAndSecureSession) {
     Harness h;
-    const auto first = h.send("POST", "/api/v1/auth/first-boot", {},
-                              Json{{"username", "admin"}, {"password", "password1"}});
+    const auto first = h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body());
     ASSERT_EQ(first.status, 200) << first.body;
     const std::string set_cookie = first.headers.at("set-cookie");
     EXPECT_TRUE(has(set_cookie, "Secure")) << set_cookie;
@@ -123,6 +125,104 @@ TEST(Auth, FirstBootCreatesAdminAndSecureSession) {
     EXPECT_EQ(h.send("PUT", "/api/v1/system", admin, kPlainSystem).status, 200);
     EXPECT_EQ(h.send("PUT", "/api/v1/system", Client{admin.cookie, ""}, kPlainSystem).status, 400)
         << "mutation without CSRF token";
+}
+
+TEST(FirstBoot, NeedsTheSetupCode) {
+    Harness h;
+    const auto claim = [&](const Json& body) {
+        return h.send("POST", "/api/v1/auth/first-boot", {}, body);
+    };
+    EXPECT_EQ(claim(Json{{"username", "admin"}, {"password", "password1"}}).status, 422);
+    EXPECT_EQ(claim(test::claim_body("")).status, 403);
+    const auto wrong = claim(test::claim_body("K7PXW3MNQB"));
+    EXPECT_EQ(wrong.status, 403);
+    EXPECT_TRUE(has(wrong.body, "3 tries left")) << wrong.body;
+    EXPECT_FALSE(has(wrong.body, test::kSetupCode));
+    EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami").json()["first_boot"], true);
+
+    EXPECT_EQ(claim(test::claim_body()).status, 200);
+    EXPECT_FALSE(wc::fs::exists(h.data("setup-code")));
+    EXPECT_EQ(claim(test::claim_body()).status, 409);
+}
+
+TEST(FirstBoot, RefusedWithoutAUsableCodeFile) {
+    Harness h;
+    for (const char* content : {"", "\n", "short"}) {
+        test::put(h.data("setup-code"), content);
+        EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami").json()["setup_code_available"], false);
+        const auto r =
+            h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(wc::trim(content)));
+        EXPECT_EQ(r.status, 503) << r.body;
+        EXPECT_TRUE(has(r.body, "serial console")) << r.body;
+    }
+    wc::fs::remove(h.data("setup-code"));
+    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body("")).status, 503);
+    EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami").json()["first_boot"], true);
+}
+
+TEST(FirstBoot, TryLimitSurvivesARestart) {
+    Harness h;
+    const auto attempt = [&](const std::string& code) {
+        return h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code)).status;
+    };
+    const auto restart = [&](std::chrono::seconds pause) {
+        h.app->state().setup_code =
+            std::make_unique<wcd::SetupCode>(h.data("setup-code"), h.data("config.db"), pause);
+    };
+    const std::chrono::seconds minute(60);
+    for (int i = 0; i < 3; ++i) EXPECT_EQ(attempt("wrong-code-1"), 403);
+    restart(minute);
+    EXPECT_EQ(attempt("wrong-code-2"), 403);
+    EXPECT_EQ(attempt("wrong-code-3"), 403);
+    EXPECT_EQ(attempt(test::kSetupCode), 429) << "even the right code waits";
+    restart(minute);
+    EXPECT_EQ(attempt(test::kSetupCode), 429) << "a restart must not reopen the round";
+    restart(std::chrono::seconds(0));
+    EXPECT_EQ(attempt(test::kSetupCode), 200) << "the pause ends";
+}
+
+TEST(FirstBoot, ConcurrentClaimsHaveOneWinner) {
+    Harness h;
+    std::atomic<int> won{0}, conflict{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i)
+        threads.emplace_back([&, i] {
+            const int status =
+                h.send("POST", "/api/v1/auth/first-boot", {},
+                       test::claim_body(test::kSetupCode, "admin" + std::to_string(i)))
+                    .status;
+            if (status == 200) ++won;
+            if (status == 409) ++conflict;
+        });
+    for (auto& t : threads) t.join();
+    EXPECT_EQ(won, 1);
+    EXPECT_EQ(conflict, 7);
+    EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
+}
+
+TEST(FirstBoot, LeftoverCodeIsRemovedOnStart) {
+    Harness h;
+    h.boot_admin();
+    test::put(h.data("setup-code"), "K7PXW3MNQA");
+    wcd::build_state(h.dir.sysroot());
+    EXPECT_FALSE(wc::fs::exists(h.data("setup-code")));
+}
+
+TEST(FactoryReset, UserWipeIssuesANewSetupCode) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    ASSERT_EQ(h.send("POST", "/api/v1/system/factory-reset", admin,
+                     Json{{"confirm", "RESET"}, {"mode", "settings+users"}})
+                  .json()["factory_reset"],
+              true);
+    const std::string code = wc::trim(test::slurp(h.data("setup-code")));
+    EXPECT_EQ(code.size(), 10u);
+    EXPECT_NE(code, test::kSetupCode);
+    struct stat st{};
+    ASSERT_EQ(::stat(h.data("setup-code").c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777u, 0600u);
+    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body()).status, 403);
+    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code)).status, 200);
 }
 
 TEST(Auth, ViewerAndOperatorRoles) {

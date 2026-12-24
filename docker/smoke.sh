@@ -3,7 +3,8 @@
 root=$(mktemp -d)
 mkdir -p "$root/usr/share/webconfig"
 cp -r schemas "$root/usr/share/webconfig/schemas"
-WEBCONFIG_SYSROOT=$root WEBCONFIG_STATIC_DIR=frontend build/daemon/webconfigd >/tmp/d.log 2>&1 &
+echo SMOKETEST2 >"$root/setup-code"
+WEBCONFIG_SETUP_CODE_FILE=$root/setup-code WEBCONFIG_SYSROOT=$root WEBCONFIG_STATIC_DIR=frontend build/daemon/webconfigd >/tmp/d.log 2>&1 &
 pid=$!
 sleep 1
 s=https://127.0.0.1:8443
@@ -11,7 +12,7 @@ c="curl -sk -m 10 -b /tmp/jar -c /tmp/jar"
 echo "plain:"; curl -s -D- -o /dev/null http://127.0.0.1:8080/x?y=1 | grep -iE 'HTTP|location'
 echo "static:"; $c -o /dev/null -w '%{http_code} %{content_type}\n' $s/some/deep/link
 echo "anon:"; $c -w ' %{http_code}\n' $s/api/v1/system
-$c -w ' %{http_code}\n' -H 'content-type: application/json' -d '{"username":"admin","password":"password123"}' $s/api/v1/auth/first-boot
+$c -w ' %{http_code}\n' -H 'content-type: application/json' -d '{"username":"admin","password":"password123","setup_code":"SMOKETEST2"}' $s/api/v1/auth/first-boot
 tok=$($c $s/api/v1/auth/whoami | sed 's/.*"csrf":"\([0-9a-f]*\)".*/\1/')
 echo "authed:"; $c -o /dev/null -w '%{http_code}\n' $s/api/v1/system
 $c -w ' %{http_code}\n' -X POST $s/api/v1/system/apply
