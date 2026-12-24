@@ -2,37 +2,33 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <algorithm>
-
 #include "api.h"
-#include "wc/applier.h"
 
 namespace wcd::api::services {
 namespace {
 
-void guard_allowed(const Ctx& c, const std::string& unit) {
-    const auto& allow = c.app.manifest.service_allowlist;
-    if (std::find(allow.begin(), allow.end(), unit) == allow.end())
-        throw ApiError::bad_request("unit not in allowlist");
+Json service_row(const instr::istate::SpokeStatus& s) {
+    return {{"name", s.name()},
+            {"state", s.state()},
+            {"live", s.live()},
+            {"version", s.build_version()}};
 }
 
-// Runs a unit action and audits its outcome, success or not.
-template <class F>
-void audited(const Ctx& c, const char* action, const std::string& label, F&& f) {
+// The device service decides which services exist and may be controlled.
+Response control(Ctx& c, const char* verb) {
+    const std::string action = std::string("services.") + verb;
+    c.require_mutate_apps(action.c_str());
+    const auto& name = c.params[0];
+    std::string failure;
     try {
-        f();
-    } catch (const SystemdError& e) {
-        c.audit(action, label + ": failed (" + e.what() + ")");
+        const auto reply = c.app.istate->spoke_control(name, verb, "requested by " + c.user);
+        if (!reply.ok()) failure = reply.message().empty() ? "refused" : reply.message();
+    } catch (const wc::IstateError& e) {
+        c.audit(action, name + ": failed (" + e.what() + ")");
         throw;
     }
-    c.audit(action, label + ": ok");
-}
-
-Response unit_action(Ctx& c, const char* action, void (Systemd::*verb)(const std::string&)) {
-    c.require_mutate_apps(action);
-    const auto& unit = c.params[0];
-    guard_allowed(c, unit);
-    audited(c, action, unit, [&] { (c.app.systemd.get()->*verb)(unit); });
+    c.audit(action, name + (failure.empty() ? ": ok" : ": failed (" + failure + ")"));
+    if (!failure.empty()) throw ApiError(409, failure);
     return json_response({{"ok", true}});
 }
 
@@ -54,60 +50,6 @@ bool tcp_reachable(const std::string& host, std::uint16_t port) {
     return ok;
 }
 
-bool valid_hook_target(const std::string& t) {
-    if (t.empty() || t.size() > 128 || t.front() == '-') return false;
-    return std::all_of(t.begin(), t.end(), [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-               c == '.' || c == '_' || c == '-' || c == '@';
-    });
-}
-
-std::vector<std::string> run_apply_hooks(const Ctx& c, const std::string& id) {
-    std::vector<std::pair<std::string, std::string>> pairs;
-    for (const auto& [stem, d] : c.app.schema.descriptors()) {
-        if (stem != id || !starts_with(d.id, "app:")) continue;
-        for (const auto& group : d.groups) {
-            for (const auto& f : group.fields) {
-                if (!f.apply_hook || !valid_hook_target(f.apply_hook->target)) continue;
-                const std::pair<std::string, std::string> p{f.apply_hook->kind,
-                                                            f.apply_hook->target};
-                if (std::find(pairs.begin(), pairs.end(), p) == pairs.end()) pairs.push_back(p);
-            }
-        }
-        break;
-    }
-    std::vector<std::string> ran;
-    const auto live = [&](const std::string& cmd,
-                          const std::vector<std::string>& args) -> std::string {
-        if (!c.root().is_real_root()) return "skipped (fake sysroot)";
-        try {
-            wc::run_cmd(cmd, args);
-            return "ok";
-        } catch (const wc::ApplyError& e) {
-            return std::string("err:") + e.what();
-        }
-    };
-    for (const auto& [kind, target] : pairs) {
-        std::string outcome;
-        if (kind == "restart") {
-            try {
-                c.app.systemd->restart(target);
-                outcome = "true";
-            } catch (const SystemdError&) {
-                outcome = "false";
-            }
-        } else if (kind == "reload") {
-            outcome = live("systemctl", {"reload", target});
-        } else if (kind == "sighup") {
-            outcome = live("pkill", {"-HUP", "-x", target});
-        } else {
-            outcome = "unknown hook kind " + kind;
-        }
-        ran.push_back(kind + " " + target + ": " + outcome);
-    }
-    return ran;
-}
-
 Json descriptor_list(const Ctx& c) {
     Json out = Json::array();
     for (const auto& [id, d] : c.app.schema.descriptors())
@@ -119,66 +61,14 @@ Json descriptor_list(const Ctx& c) {
 
 Response list(Ctx& c) {
     Json out = Json::array();
-    for (const auto& unit : c.app.manifest.service_allowlist) {
-        Json status = nullptr;
-        try {
-            status = Json(c.app.systemd->status(unit));
-        } catch (const SystemdError&) {
-            // reported as null
-        }
-        out.push_back({{"unit", unit}, {"status", status}});
-    }
+    const auto reply = c.app.istate->list_spokes();
+    for (const auto& s : reply.spokes()) out.push_back(service_row(s));
     return json_response(out);
 }
 
-Response health_strip(Ctx& c) {
-    Json out = Json::array();
-    for (const auto& unit : c.app.manifest.service_allowlist) {
-        std::string state = "unknown";
-        try {
-            state = c.app.systemd->status(unit).active;
-        } catch (const SystemdError&) {
-            // stays unknown
-        }
-        out.push_back({{"unit", unit}, {"state", state}});
-    }
-    return json_response(out);
-}
-
-Response start(Ctx& c) { return unit_action(c, "services.start", &Systemd::start); }
-Response stop(Ctx& c) { return unit_action(c, "services.stop", &Systemd::stop); }
-Response restart(Ctx& c) { return unit_action(c, "services.restart", &Systemd::restart); }
-
-Response set_enabled(Ctx& c) {
-    const Json body = c.body_json();
-    if (!body.is_object() || !body.contains("enabled") || !body["enabled"].is_boolean())
-        throw Rejection(422,
-                        "Failed to deserialize the JSON body into the target type: "
-                        "expected boolean field `enabled`");
-    const bool enabled = body["enabled"].get<bool>();
-    c.require_mutate_apps("services.enable");
-    const auto& unit = c.params[0];
-    guard_allowed(c, unit);
-    audited(c, "services.set_enabled", unit + "=" + (enabled ? "true" : "false"), [&] {
-        if (enabled)
-            c.app.systemd->enable(unit);
-        else
-            c.app.systemd->disable(unit);
-    });
-    return json_response({{"unit", unit}, {"enabled", enabled}});
-}
-
-Response journal(Ctx& c) {
-    const auto& unit = c.params[0];
-    guard_allowed(c, unit);
-    std::string tail;
-    try {
-        tail = c.app.systemd->journal_tail(unit, 20);
-    } catch (const SystemdError&) {
-        // empty tail
-    }
-    return json_response({{"unit", unit}, {"tail", tail}});
-}
+Response start(Ctx& c) { return control(c, "start"); }
+Response stop(Ctx& c) { return control(c, "stop"); }
+Response restart(Ctx& c) { return control(c, "restart"); }
 
 Response get_mqtt(Ctx& c) { return json_response(Json(c.engine().load().services.mqtt)); }
 
@@ -210,10 +100,7 @@ Response put_app_settings(Ctx& c) {
     c.require_mutate_apps("apps.settings.put");
     const auto& id = c.params[0];
     c.engine().update([&](wc::Config& cur) { cur.app_settings[id] = req; });
-    const auto hooks = run_apply_hooks(c, id);
-    std::string detail = id;
-    for (std::size_t i = 0; i < hooks.size(); ++i) detail += (i ? "," : " → ") + hooks[i];
-    c.audit("apps.settings.put", detail);
+    c.audit("apps.settings.put", id);
     return json_response(req);
 }
 

@@ -63,12 +63,9 @@ const std::vector<Route>& routes() {
         {"POST", "/settings/confirm", a::settings::confirm},
         {"POST", "/network/connectivity-test", a::network::connectivity_test},
         {"GET", "/services", a::services::list},
-        {"GET", "/services/health", a::services::health_strip},
         {"POST", "/services/:/start", a::services::start},
         {"POST", "/services/:/stop", a::services::stop},
         {"POST", "/services/:/restart", a::services::restart},
-        {"PUT", "/services/:/enabled", a::services::set_enabled},
-        {"GET", "/services/:/journal", a::services::journal},
         {"GET", "/services/mqtt", a::services::get_mqtt},
         {"PUT", "/services/mqtt", a::services::put_mqtt},
         {"POST", "/services/mqtt/test", a::services::test_mqtt},
@@ -372,8 +369,6 @@ Response guarded(F&& f) {
         for (const auto& x : e.fields) fields.push_back({{"path", x.path}, {"message", x.message}});
         spdlog::info("settings refused: {}", e.what());
         return json_response({{"error", e.what()}, {"fields", fields}}, e.status);
-    } catch (const SystemdError& e) {
-        return error_response(422, e.what());
     } catch (const wc::IstateError& e) {
         using K = wc::IstateError::Kind;
         switch (e.kind()) {
@@ -668,7 +663,6 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     } catch (const std::exception& e) {
         spdlog::error("cannot remove settings of an older version: {}", e.what());
     }
-    state->systemd = make_systemd(root);
     const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
     state->istate = std::make_unique<wc::IstateClient>(
         socket ? std::string(socket) : root.join(wc::kIstateSocket).string());

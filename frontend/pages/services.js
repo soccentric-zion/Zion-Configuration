@@ -1,17 +1,17 @@
-// Services & Apps page (spec §4.3): curated systemd unit list + start/stop/
-// restart/enable and schema-driven app settings (spec
-// §3: adding a new app setting requires zero UI code — the descriptor from
-// GET /schemas is rendered generically by schema-form.js).
+// Services & Apps page: state and start/stop/restart of the device's services,
+// and schema-driven app settings (a new setting needs no UI code: the
+// descriptor from GET /schemas is rendered by schema-form.js).
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
-import { Toggle } from '../components/toggle.js';
 import { Button } from '../components/button.js';
 import { Table } from '../components/table.js';
 import { StatusDot } from '../components/badge.js';
 import { EmptyState } from '../components/empty-state.js';
 import { renderSchemaForm } from '../components/schema-form.js';
+import { confirmDialog } from '../components/modal.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
+import { serviceTone } from '../core/services.js';
 
 export async function render(api, store) {
   const [list, schemas] = await Promise.all([
@@ -19,51 +19,28 @@ export async function render(api, store) {
     api.get('/api/v1/schemas').catch(() => []),
   ]);
 
-  // ---------- Services table (with an expandable per-unit journal row) ----------
-  let servicesTable;
-  if ((list || []).length) {
-    const { element, tbody } = Table({ columns: ['Unit', 'Active', 'Enabled', ''], caption: 'Services' }, []);
-    for (const row of list) {
-      const unit = row.unit;
-      const st = row.status || {};
-      const active = st.active;
-      const state = active === 'active' ? 'ok' : active === 'failed' ? 'bad' : 'unknown';
-      const enabledToggle = Toggle({
-        checked: st.enabled === true,
-        onChange: async (checked) => {
-          await api.put(`/api/v1/services/${encodeURIComponent(unit)}/enabled`, { enabled: checked });
-          store.toast(`${unit}: ${checked ? 'enabled' : 'disabled'} on boot`, 'success');
-        },
-      });
-      const act = (verb) => Button({
-        variant: 'link', size: 'sm', title: `${verb[0].toUpperCase() + verb.slice(1)} ${unit}`,
-        onClick: async () => { await api.post(`/api/v1/services/${encodeURIComponent(unit)}/${verb}`, {}); store.reload(); },
-      }, verb[0].toUpperCase() + verb.slice(1));
-
-      const journalPre = el('pre', { class: 'log-viewer', style: 'margin-top:8px' });
-      const journalRow = el('tr', { hidden: true }, el('td', { colspan: '4' }, journalPre));
-      const journalToggle = Button({
-        variant: 'link', size: 'sm', title: `Show recent journal lines for ${unit}`,
-        onClick: async () => {
-          journalRow.hidden = !journalRow.hidden;
-          if (!journalRow.hidden) {
-            const r = await api.get(`/api/v1/services/${encodeURIComponent(unit)}/journal`);
-            journalPre.textContent = (r.tail || []).join('\n') || 'No recent log lines.';
-          }
-        },
-      }, 'Journal');
-
-      tbody.appendChild(el('tr', {},
-        el('td', {}, unit),
-        el('td', {}, el('span', { class: 'row' }, StatusDot(state), st.sub || active || '—')),
-        el('td', {}, enabledToggle.wrap),
-        el('td', {}, el('div', { class: 'table-actions' }, act('start'), act('stop'), act('restart'), journalToggle))));
-      tbody.appendChild(journalRow);
-    }
-    servicesTable = element;
-  } else {
-    servicesTable = EmptyState({ title: 'No services in the allowlist', description: 'The board manifest defines which units are manageable here.' });
-  }
+  // ---------- Services of the device ----------
+  const canControl = store.role !== 'viewer';
+  const act = (row, verb) => Button({
+    variant: 'link', size: 'sm', title: `${verb} ${row.name}`,
+    onClick: async () => {
+      if (verb !== 'Start' && !await confirmDialog({
+        title: `${verb} ${row.name}?`,
+        description: verb === 'Stop' ? 'What this service does stops until it is started again.' : 'What this service does pauses for a moment.',
+        confirmLabel: verb, variant: 'destructive',
+      })) return;
+      await api.post(`/api/v1/services/${encodeURIComponent(row.name)}/${verb.toLowerCase()}`, {});
+      store.reload();
+    },
+  }, verb);
+  const servicesTable = list.length
+    ? Table({ columns: ['Service', 'State', 'Version', ''], caption: 'Services' }, list.map(row => [
+      row.name,
+      el('span', { class: 'row' }, StatusDot(serviceTone(row)), row.state),
+      row.version || '—',
+      canControl ? el('div', { class: 'table-actions' }, act(row, 'Start'), act(row, 'Stop'), act(row, 'Restart')) : '',
+    ])).element
+    : EmptyState({ title: 'No services reported' });
 
   // ---------- Schema-driven app settings (spec §3) ----------
   const appSettingsCards = await Promise.all((schemas || []).map(async (s) => {
@@ -72,7 +49,7 @@ export async function render(api, store) {
     return Card({
       title: s.descriptor.title || s.id,
       subtitle: s.descriptor.description || 'Configure settings for this application.',
-      footer: ActionList(ActionRow('Save app settings', 'Validate and persist this application configuration.', Button({
+      footer: ActionList(ActionRow('Save app settings', 'Store the settings. The application reads them when it starts.', Button({
         onClick: async () => {
           if (!form.validate()) { store.toast('Fix the highlighted fields', 'error'); return; }
           await api.put(`/api/v1/apps/${encodeURIComponent(s.id)}/settings`, form.getValue());
@@ -84,6 +61,6 @@ export async function render(api, store) {
 
   return el('div', {},
     el('div', { class: 'page-header' }, el('h1', {}, 'Services & Apps')),
-    Card({ title: 'Services', subtitle: 'Services this board allows WebConfig to manage.' }, servicesTable),
+    Card({ title: 'Services', subtitle: 'The programs that run the device.' }, servicesTable),
     ...appSettingsCards);
 }

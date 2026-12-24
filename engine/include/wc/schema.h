@@ -27,10 +27,6 @@ struct ValidationRules {
     std::optional<std::uint64_t> min_len;
     std::optional<std::uint64_t> max_len;
 };
-struct ApplyHook {
-    std::string kind;
-    std::string target;
-};
 struct SchemaField {
     std::string id;
     std::string title;
@@ -39,7 +35,6 @@ struct SchemaField {
     std::vector<EnumOption> options;
     ValidationRules validation;
     std::string help;
-    std::optional<ApplyHook> apply_hook;
 };
 struct SchemaGroup {
     std::string id;
@@ -57,8 +52,6 @@ void to_json(Json& j, const EnumOption& v);
 void from_json(const Json& j, EnumOption& v);
 void to_json(Json& j, const ValidationRules& v);
 void from_json(const Json& j, ValidationRules& v);
-void to_json(Json& j, const ApplyHook& v);
-void from_json(const Json& j, ApplyHook& v);
 void to_json(Json& j, const SchemaField& v);
 void from_json(const Json& j, SchemaField& v);
 void to_json(Json& j, const SchemaGroup& v);

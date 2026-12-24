@@ -40,22 +40,6 @@ void expect_get_ok(Harness& h, const Client& who, const std::vector<std::string>
     }
 }
 
-class FailingSystemd : public wcd::Systemd {
-public:
-    wcd::UnitState status(const std::string& unit) override { fail(unit); }
-    void start(const std::string& u) override { fail(u); }
-    void stop(const std::string& u) override { fail(u); }
-    void restart(const std::string& u) override { fail(u); }
-    void enable(const std::string& u) override { fail(u); }
-    void disable(const std::string& u) override { fail(u); }
-    std::string journal_tail(const std::string&, std::size_t) override { return {}; }
-
-private:
-    [[noreturn]] static void fail(const std::string&) {
-        throw wcd::SystemdError("simulated failure");
-    }
-};
-
 std::pair<std::string, std::string> identity(const std::string& cn) {
     test::TempDir d;
     wcd::ensure_self_signed(d / "c.pem", d / "k.pem", cn);
@@ -282,7 +266,7 @@ TEST(Auth, ViewerAndOperatorRoles) {
 
     const Client op = h.login("tech");
     EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami", op).json()["role"], "operator");
-    const auto start = h.send("POST", "/api/v1/services/sshd.service/start", op);
+    const auto start = h.send("POST", "/api/v1/services/hardware/start", op);
     EXPECT_EQ(start.status, 200) << start.body;
     const auto reset = h.send("POST", "/api/v1/system/factory-reset", op,
                               Json{{"confirm", "RESET"}, {"mode", "settings"}});
@@ -341,16 +325,16 @@ TEST(Engine, ConfirmWindowExpiresOrIsConsumed) {
     EXPECT_FALSE(engine.tick_confirm());
 }
 
-TEST(Apps, SettingsPutRunsApplyHook) {
+TEST(Apps, SettingsAreStoredAndAudited) {
     Harness h(test::default_manifest(),
-              demo_schema(R"({"id":"site_id","title":"Site ID","field_type":"string",)"
-                          R"("apply_hook":{"kind":"restart","target":"demo.service"}})"));
+              demo_schema(R"({"id":"site_id","title":"Site ID","field_type":"string"})"));
     const Client admin = h.boot_admin();
     const auto r =
         h.send("PUT", "/api/v1/apps/app-demo/settings", admin, Json{{"site_id", "site-1"}});
     EXPECT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.body, R"({"site_id":"site-1"})");
-    EXPECT_TRUE(has(h.audit(admin), "restart demo.service"));
+    EXPECT_EQ(h.send("GET", "/api/v1/apps/app-demo/settings", admin).body, r.body);
+    EXPECT_TRUE(has(h.audit(admin), "apps.settings.put"));
 }
 
 TEST(Apps, SecretFieldNeverInBackupOrDiagnostics) {
@@ -794,7 +778,6 @@ TEST(Io, MonitoringLogsAndIoHappyPaths) {
         test::peripheral("can0", "can0", wc::IoKind::Can),
         test::peripheral("led0", "gpiochip1 line 7", wc::IoKind::Gpio, {{"direction", "out"}}),
         test::peripheral("0", "/dev/i2c-0", wc::IoKind::I2c)};
-    m.service_allowlist = {"sshd.service"};
     Harness h(m);
     const Client admin = h.boot_admin();
     expect_get_ok(h, admin,
@@ -913,22 +896,45 @@ TEST(Io, SerialApplyAndConflicts) {
     EXPECT_EQ(h.send("PUT", "/api/v1/io", admin, body).status, 400);
 }
 
-TEST(Services, VerbsReportRealFailure) {
-    Harness h(test::default_manifest(), std::nullopt, std::make_unique<FailingSystemd>());
+TEST(Services, ListComesFromTheDeviceService) {
+    Harness h;
+    auto* s = h.istate.spokes.add_spokes();
+    s->set_name("networkd");
+    s->set_state("ready");
+    s->set_live(true);
+    s->set_build_version("1.2");
     const Client admin = h.boot_admin();
+    auto r = h.send("GET", "/api/v1/services", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(
+        r.json(),
+        wc::parse_json(R"([{"name":"networkd","state":"ready","live":true,"version":"1.2"}])"));
+    h.istate.stop();
+    r = h.send("GET", "/api/v1/services", admin);
+    EXPECT_EQ(r.status, 503) << r.body;
+}
+
+TEST(Services, VerbsReachIstateAndReportRealFailure) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    add_user(h, admin, "watcher", "viewer");
+    const std::string base = "/api/v1/services/hardware/";
+    EXPECT_EQ(h.send("POST", base + "stop", h.login("watcher")).status, 403);
+    EXPECT_TRUE(h.istate.controls.empty());
     for (const char* verb : {"start", "stop", "restart"})
-        EXPECT_EQ(
-            h.send("POST", std::string("/api/v1/services/sshd.service/") + verb, admin).status, 422)
-            << verb;
-    EXPECT_EQ(h.send("PUT", "/api/v1/services/sshd.service/enabled", admin, Json{{"enabled", true}})
-                  .status,
-              422);
-    int failed = 0;
-    for (const auto& e : wc::parse_json(h.audit(admin)))
-        if (e["action"].get<std::string>().rfind("services.", 0) == 0 && e["detail"].is_string() &&
-            has(e["detail"], "failed"))
-            ++failed;
-    EXPECT_EQ(failed, 4);
+        EXPECT_EQ(h.send("POST", base + verb, admin).status, 200) << verb;
+    ASSERT_EQ(h.istate.controls.size(), 3u);
+    EXPECT_EQ(h.istate.controls[1].daemon(), "hardware");
+    EXPECT_EQ(h.istate.controls[1].action(), "stop");
+    h.istate.on_control = [](const auto&, auto& out) {
+        out.set_ok(false);
+        out.set_message("simulated failure");
+        return grpc::Status::OK;
+    };
+    const auto r = h.send("POST", base + "restart", admin);
+    EXPECT_EQ(r.status, 409);
+    EXPECT_TRUE(has(r.body, "simulated failure"));
+    EXPECT_TRUE(has(h.audit(admin), "hardware: failed (simulated failure)"));
 }
 
 TEST(Events, RequireAuthEmitVitalsAndCapConnections) {

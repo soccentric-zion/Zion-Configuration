@@ -5,13 +5,6 @@
   "has_rtc": true,
   "has_tpm": false,
   "secure_boot": true,
-  "service_allowlist": [
-    "sshd.service",
-    "systemd-networkd.service",
-    "systemd-resolved.service",
-    "wpa_supplicant.service",
-    "webconfigd.service"
-  ],
   "peripherals": [
     {
       "id": "ttyPS0",

@@ -7,7 +7,6 @@
 #include <memory>
 #include <mutex>
 
-#include "backends.h"
 #include "http.h"
 #include "settings.h"
 #include "setup_code.h"
@@ -102,8 +101,7 @@ struct AppState {
     wc::Schema schema = wc::Schema::permissive();
     wc::BoardManifest manifest;
     std::unique_ptr<wc::AuditLog> audit;
-    wc::AlertEngine alert_engine;  // used only by the alert timer
-    std::unique_ptr<Systemd> systemd;
+    wc::AlertEngine alert_engine;              // used only by the alert timer
     std::unique_ptr<wc::IstateClient> istate;  // the device service; connects on use
     std::unique_ptr<Settings> settings;        // device settings, through istate
     std::unique_ptr<UpdateUpload> upload;      // uses istate

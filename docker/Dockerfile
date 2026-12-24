@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential cmake ninja-build pkg-config ca-certificates git curl \
       libjsoncpp-dev uuid-dev zlib1g-dev libssl-dev libc-ares-dev libbrotli-dev \
       libsqlite3-dev libyaml-cpp-dev nlohmann-json3-dev libargon2-dev \
-      libsystemd-dev libspdlog-dev libgtest-dev clang-format cppcheck \
+      libspdlog-dev libgtest-dev clang-format cppcheck \
       protobuf-compiler protobuf-compiler-grpc libprotobuf-dev libgrpc++-dev \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch ${DROGON_VERSION} --recurse-submodules --shallow-submodules \
@@ -42,7 +42,7 @@ FROM debian:13-slim AS runtime
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates tzdata curl \
-      libspdlog1.15 libfmt10 libsqlite3-0 libyaml-cpp0.8 libargon2-1 libsystemd0 \
+      libspdlog1.15 libfmt10 libsqlite3-0 libyaml-cpp0.8 libargon2-1 \
       libssl3t64 libc-ares2 libjsoncpp26 libuuid1 libbrotli1 zlib1g \
       libgrpc++1.51t64 libprotobuf32t64 \
  && rm -rf /var/lib/apt/lists/* \

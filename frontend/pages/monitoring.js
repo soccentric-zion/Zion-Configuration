@@ -1,6 +1,7 @@
 // Vitals: live CPU, memory, storage, temperature and per-interface traffic
 // from the daemon's event stream, with a REST fetch for the first paint.
 
+import { serviceTone } from '../core/services.js';
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
 import { Field } from '../components/field.js';
@@ -64,23 +65,14 @@ export async function render(api, store) {
   // One glanceable badge per manifest-allowlisted service: active=green,
   // failed=red, inactive=neutral, anything else=warning. Snapshot on load.
   const healthHost = el('div', { class: 'badge-row' });
-  function healthBadgeClass(state) {
-    if (state === 'active') return 'badge badge-success';
-    if (state === 'failed') return 'badge badge-destructive';
-    if (state === 'inactive') return 'badge badge-neutral';
-    return 'badge badge-warning';
-  }
+  const TONE_BADGE = { ok: 'success', bad: 'destructive', warn: 'warning' };
   async function loadServiceHealth() {
     try {
-      const rows = await api.get('/api/v1/services/health');
-      if (!rows.length) {
-        healthHost.replaceChildren(el('p', { class: 'muted' }, 'No services declared for this platform.'));
-        return;
-      }
-      healthHost.replaceChildren(...rows.map(r =>
-        el('span', { class: healthBadgeClass(r.state), title: r.state },
-          `${r.unit} · ${r.state}`)));
-    } catch (_) { healthHost.replaceChildren(el('p', { class: 'error-text' }, 'Service health unavailable.')); }
+      const rows = await api.get('/api/v1/services');
+      healthHost.replaceChildren(...(rows.length
+        ? rows.map(r => el('span', { class: `badge badge-${TONE_BADGE[serviceTone(r)]}` }, `${r.name} · ${r.state}`))
+        : [el('p', { class: 'muted' }, 'No services reported.')]));
+    } catch (e) { healthHost.replaceChildren(el('p', { class: 'error-text' }, e.message)); }
   }
   loadServiceHealth();
 

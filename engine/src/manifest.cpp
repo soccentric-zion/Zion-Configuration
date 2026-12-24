@@ -67,7 +67,6 @@ void to_json(Json& j, const BoardManifest& v) {
          {"board_name", v.board_name},
          {"peripherals", encode(v.peripherals)},
          {"dashboard_tiles", encode(v.dashboard_tiles)},
-         {"service_allowlist", v.service_allowlist},
          {"has_rtc", v.has_rtc},
          {"has_tpm", v.has_tpm},
          {"secure_boot", v.secure_boot},
@@ -81,7 +80,6 @@ void from_json(const Json& j, BoardManifest& v) {
     field(j, "board_name", v.board_name);
     field(j, "peripherals", v.peripherals);
     field(j, "dashboard_tiles", v.dashboard_tiles);
-    field(j, "service_allowlist", v.service_allowlist);
     field(j, "has_rtc", v.has_rtc);
     field(j, "has_tpm", v.has_tpm);
     field(j, "secure_boot", v.secure_boot);

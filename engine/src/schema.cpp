@@ -29,12 +29,6 @@ void from_json(const Json& j, ValidationRules& v) {
     field(j, "min_len", v.min_len);
     field(j, "max_len", v.max_len);
 }
-void to_json(Json& j, const ApplyHook& v) { j = {{"kind", v.kind}, {"target", v.target}}; }
-void from_json(const Json& j, ApplyHook& v) {
-    expect_object(j);
-    required(j, "kind", v.kind);
-    required(j, "target", v.target);
-}
 void to_json(Json& j, const SchemaField& v) {
     j = {{"id", v.id},
          {"title", v.title},
@@ -42,8 +36,7 @@ void to_json(Json& j, const SchemaField& v) {
          {"required", v.required},
          {"options", encode(v.options)},
          {"validation", v.validation},
-         {"help", v.help},
-         {"apply_hook", encode(v.apply_hook)}};
+         {"help", v.help}};
 }
 void from_json(const Json& j, SchemaField& v) {
     expect_object(j);
@@ -54,7 +47,6 @@ void from_json(const Json& j, SchemaField& v) {
     field(j, "options", v.options);
     field(j, "validation", v.validation);
     field(j, "help", v.help);
-    field(j, "apply_hook", v.apply_hook);
 }
 void to_json(Json& j, const SchemaGroup& v) {
     j = {{"id", v.id}, {"title", v.title}, {"fields", encode(v.fields)}};

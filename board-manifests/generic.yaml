@@ -6,22 +6,6 @@ board_name: Generic Linux host
 has_rtc: true
 has_tpm: false
 secure_boot: false
-service_allowlist:
-  - ssh.service
-  - sshd.service
-  - systemd-networkd.service
-  - systemd-resolved.service
-  - systemd-timesyncd.service
-  - NetworkManager.service
-  - wpa_supplicant.service
-  - systemd-journald.service
-  - cron.service
-  - crond.service
-  - dbus.service
-  - docker.service
-  - containerd.service
-  - nginx.service
-  - webconfigd.service
 peripherals: []
 dashboard_tiles: []
 default_alert_rules:

@@ -1,6 +1,5 @@
 #include "jobs.h"
 
-#include "backends.h"
 #include "http.h"
 #include "wc/applier.h"
 #include "wc/log.h"

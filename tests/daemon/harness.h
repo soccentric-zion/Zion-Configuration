@@ -24,7 +24,6 @@ inline wc::BoardManifest default_manifest() {
     m.platform = "zion";
     m.peripherals = {peripheral("can0", "can0", wc::IoKind::Can),
                      peripheral("ttyTHS0", "/dev/ttyTHS0", wc::IoKind::Serial)};
-    m.service_allowlist = {"sshd.service"};
     m.default_alert_rules = {{"disk-full", true, "disk.pct", ">", 90.0, 60, {"ui"}},
                              {"watchdog-reset", true, "boot.watchdog", ">", 0.0, 0, {"ui"}}};
     return m;
@@ -61,8 +60,7 @@ struct Client {
 class Harness {
 public:
     explicit Harness(wc::BoardManifest manifest = default_manifest(),
-                     std::optional<wc::Schema> schema = std::nullopt,
-                     std::unique_ptr<wcd::Systemd> systemd = nullptr) {
+                     std::optional<wc::Schema> schema = std::nullopt) {
         const wc::Sysroot root = dir.sysroot();
         auto state = wcd::build_state(root);
         state->schema = schema ? *schema : wc::Schema::permissive();
@@ -73,7 +71,6 @@ public:
         state->istate = std::make_unique<wc::IstateClient>(istate.socket());
         state->settings = std::make_unique<wcd::Settings>(*state->istate);
         state->upload = std::make_unique<wcd::UpdateUpload>(*state->istate);
-        if (systemd) state->systemd = std::move(systemd);
         istate.configs["networkd"] = "{interfaces: [], dns: {servers: []}}";
         put(dir / "static/index.html", "<html>index</html>");
         put(data("setup-code"), std::string(kSetupCode) + "\n");

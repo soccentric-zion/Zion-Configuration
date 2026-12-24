@@ -3,7 +3,7 @@
 //
 // A schema descriptor looks like:
 //   { id, title, groups: [ { id, title, fields: [ { id, title, field_type,
-//     required, options, validation, help, apply_hook } ] } ], validate? }
+//     required, options, validation, help } ] } ], validate? }
 //
 // field_type is one of: string | int | bool | enum | secret.
 // The renderer builds inputs, applies client-side validation rules, and

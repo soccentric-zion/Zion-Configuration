@@ -38,7 +38,6 @@ struct BoardManifest {
     std::string board_name;
     std::vector<Peripheral> peripherals;
     std::vector<DashboardTile> dashboard_tiles;
-    std::vector<std::string> service_allowlist;
     bool has_rtc = false;
     bool has_tpm = false;
     bool secure_boot = false;

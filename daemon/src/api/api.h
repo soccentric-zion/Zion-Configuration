@@ -84,12 +84,9 @@ std::optional<std::string> parse_default_gateway(const std::string& route_table)
 }  // namespace network
 namespace services {
 WC_HANDLER(list);
-WC_HANDLER(health_strip);
 WC_HANDLER(start);
 WC_HANDLER(stop);
 WC_HANDLER(restart);
-WC_HANDLER(set_enabled);
-WC_HANDLER(journal);
 WC_HANDLER(get_mqtt);
 WC_HANDLER(put_mqtt);
 WC_HANDLER(test_mqtt);

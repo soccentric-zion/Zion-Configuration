@@ -37,7 +37,6 @@ tests/    engine/*.cpp, http/*.cpp                        (GoogleTest)
 | argon2 | libargon2 (same PHC string format, so existing hashes verify) |
 | sha2, base64, hex, uuid | OpenSSL EVP and small helpers |
 | rustls, rcgen | OpenSSL (the old "no OpenSSL" rule is dropped) |
-| zbus | sd-bus (libsystemd) |
 | tracing | spdlog |
 
 JSON library: nlohmann/json, because its to/from conversions map directly onto
@@ -51,7 +50,6 @@ the typed config model.
 | `webconfigd` main, bootstrap, state, routes, auth, csrf, error | `daemon/src/main.cpp`, `app.cpp`, `http.h` |
 | server | `daemon/src/server.cpp` |
 | tls | `daemon/src/tls.cpp` |
-| systemd | `daemon/src/backends.cpp` |
 | jobs, alert_dispatch | `daemon/src/jobs.cpp` |
 | api/* | `daemon/src/api/*` |
 | unit and HTTP tests | `tests/engine`, `tests/daemon` |
