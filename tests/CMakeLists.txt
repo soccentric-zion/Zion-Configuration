@@ -17,3 +17,8 @@ if(TARGET webconfig_app)
     webconfig_test(daemon_tests webconfig_app ${DAEMON_TESTS})
   endif()
 endif()
+
+if(TARGET webconfigd)
+  add_test(NAME transport
+    COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/transport_test.sh $<TARGET_FILE:webconfigd> ${PROJECT_SOURCE_DIR})
+endif()

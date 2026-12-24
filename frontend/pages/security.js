@@ -31,27 +31,25 @@ export async function render(api, store) {
 
   // ---------- Session + WireGuard ----------
   const idle = Field({ label: 'Session idle timeout (s)', type: 'number', value: sec.session_idle_timeout_secs || 900 });
-  const plainHttp = Toggle({ label: 'Allow plain HTTP (first-boot opt-in)', checked: sec.allow_plain_http });
   const wgEn = Toggle({ label: 'WireGuard enabled', checked: sec.wireguard && sec.wireguard.enabled });
   const wgPort = Field({ label: 'WireGuard port', type: 'number', value: sec.wireguard && sec.wireguard.port });
 
   const configCard = Card({
     title: 'Security config',
-    subtitle: 'Session policy, plain HTTP access, and WireGuard settings.',
+    subtitle: 'Session policy and WireGuard settings.',
     footer: ActionList(
       ActionRow('Apply WireGuard', 'Apply the configured WireGuard interface and peers to the device.', Button({ variant: 'outline', onClick: async () => { await api.post('/api/v1/security/apply', {}); store.toast('WireGuard applied', 'success'); } }, 'Apply')),
-      ActionRow('Save security settings', 'Store session, HTTP, WireGuard, and certificate settings.', Button({
+      ActionRow('Save security settings', 'Store session, WireGuard, and certificate settings.', Button({
         onClick: async () => {
           await api.put('/api/v1/security', {
             session_idle_timeout_secs: Number(idle.get()) || 0,
-            allow_plain_http: plainHttp.get(),
             wireguard: { enabled: wgEn.get(), port: Number(wgPort.get()) || 0, peers: (sec.wireguard && sec.wireguard.peers) || [] },
             certificates: sec.certificates || [],
           });
           store.toast('Security config saved', 'success');
         },
       }, 'Save'))),
-  }, idle.wrap, plainHttp.wrap, el('div', { class: 'toggle-stack' }, wgEn.wrap), wgPort.wrap,
+  }, idle.wrap, el('div', { class: 'toggle-stack' }, wgEn.wrap), wgPort.wrap,
     el('div', { class: 'row' }, el('span', { class: 'muted text-sm' }, 'WireGuard public key:'),
       wg.public_key ? el('code', { class: 'mono' }, wg.public_key) : Badge(wg.has_private_key ? 'key present, no peer' : 'not generated yet', 'neutral')));
 
@@ -130,7 +128,7 @@ export async function render(api, store) {
   const exposureCard = Card({ title: 'Exposure', subtitle: 'Effective UI reachability and open services by interface.' },
     el('div', { class: 'field-row' },
       el('div', {}, el('div', { class: 'field-label' }, 'UI reachability'), el('div', { class: 'field-help' }, 'The WebConfig interface remains reachable for local recovery.'), Badge(exposure.ui_always_reachable ? 'yes' : 'no', exposure.ui_always_reachable ? 'info' : 'neutral')),
-      el('div', {}, el('div', { class: 'field-label' }, 'Plain HTTP'), el('div', { class: 'field-help' }, 'Whether unencrypted HTTP access is permitted.'), Badge(exposure.plain_http ? 'allowed' : 'blocked', exposure.plain_http ? 'warning' : 'success'))),
+      el('div', {}, el('div', { class: 'field-label' }, 'Plain HTTP'), el('div', { class: 'field-help' }, 'Port 80 only sends browsers to HTTPS.'), Badge('redirect only', 'success'))),
     el('div', { class: 'stack' }, ...(exposure.per_interface || []).map(p =>
       el('div', { class: 'row text-sm' }, el('strong', {}, p.interface + ':'), (p.open_services || []).join(', ') || 'none'))));
 

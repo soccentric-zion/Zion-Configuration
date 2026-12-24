@@ -415,7 +415,6 @@ void from_json(const Json& j, CertMeta& v) {
 void to_json(Json& j, const SecurityConfig& v) {
     j = Json::object();
     j["session_idle_timeout_secs"] = encode(v.session_idle_timeout_secs);
-    j["allow_plain_http"] = encode(v.allow_plain_http);
     j["wireguard"] = encode(v.wireguard);
     j["certificates"] = encode(v.certificates);
 }
@@ -423,7 +422,6 @@ void from_json(const Json& j, SecurityConfig& v) {
     expect_object(j);
     const SecurityConfig d{};  // value of an absent section
     field(j, "session_idle_timeout_secs", v.session_idle_timeout_secs, 900);
-    field(j, "allow_plain_http", v.allow_plain_http, d.allow_plain_http);
     field(j, "wireguard", v.wireguard, d.wireguard);
     field(j, "certificates", v.certificates, d.certificates);
 }

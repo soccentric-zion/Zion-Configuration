@@ -174,13 +174,31 @@ TEST(Throttle, TrackedNamesAreBoundedOldestFirst) {
 }
 
 TEST(Server, HttpsRedirectLocation) {
-    EXPECT_EQ(wcd::https_redirect_location("device.local:8080", "/api/v1/system", 8443),
-              "https://device.local:8443/api/v1/system");
-    EXPECT_EQ(wcd::https_redirect_location("10.0.0.5:8080", "/", 8443), "https://10.0.0.5:8443/");
-    EXPECT_EQ(wcd::https_redirect_location("device.local", "/logs?unit=webconfig&limit=50", 9443),
-              "https://device.local:9443/logs?unit=webconfig&limit=50");
-    EXPECT_EQ(wcd::https_redirect_location("device.local", "/", 8443),
-              "https://device.local:8443/");
+    const auto to = [](const std::string& host, const std::string& path) {
+        return wcd::https_redirect_location(host, path, 8443, "192.0.2.7");
+    };
+    EXPECT_EQ(to("device.local:8080", "/api/v1/system"), "https://device.local:8443/api/v1/system");
+    EXPECT_EQ(to("10.0.0.5:8080", "/"), "https://10.0.0.5:8443/");
+    EXPECT_EQ(to("device.local", "/logs?unit=webconfig&limit=50"),
+              "https://device.local:8443/logs?unit=webconfig&limit=50");
+    EXPECT_EQ(to("[fd00::1]", "/"), "https://[fd00::1]:8443/");
+    EXPECT_EQ(to("[fd00::1]:80", "/"), "https://[fd00::1]:8443/");
+}
+
+TEST(Server, RedirectIgnoresUnsafeHostAndPath) {
+    const auto to = [](const std::string& host, const std::string& path = "/") {
+        return wcd::https_redirect_location(host, path, 8443, "192.0.2.7");
+    };
+    for (const char* host :
+         {"", ":80", "a@evil.example", "user:pw@evil.example", "evil.example/x", "evil.example#",
+          "evil.example?", "a b", "a\r\nset-cookie: id=1", "[evil.example]", "[::1", "::1",
+          "device:80:80", "device:80x", "\"><script>", "device%2eevil"})
+        EXPECT_EQ(to(host), "https://192.0.2.7:8443/") << host;
+    EXPECT_EQ(to(std::string(254, 'a')), "https://192.0.2.7:8443/");
+    EXPECT_EQ(to("device", "@evil.example/"), "https://device:8443/");
+    EXPECT_EQ(to("device", "http://evil.example/"), "https://device:8443/");
+    EXPECT_EQ(to("device", ""), "https://device:8443/");
+    EXPECT_EQ(wcd::https_redirect_location("", "/", 8443, "fd00::1"), "https://[fd00::1]:8443/");
 }
 
 TEST(Sse, ParsesJournalFollowOutput) {

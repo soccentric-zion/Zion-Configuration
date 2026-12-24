@@ -145,8 +145,11 @@ private:
 std::string now_iso();
 std::uint64_t now_secs();
 std::string csrf_token(const std::string& session_id);
+// Where a plain-HTTP request is sent. A Host header that is not a plain name or
+// address is ignored in favour of `local_ip`, the address the client connected to.
 std::string https_redirect_location(const std::string& host_header,
-                                    const std::string& path_and_query, std::uint16_t tls_port);
+                                    const std::string& path_and_query, std::uint16_t tls_port,
+                                    const std::string& local_ip);
 // Journal lines and the cursor to resume from.
 std::pair<std::vector<std::string>, std::optional<std::string>> parse_journal_follow(
     const std::string& out);

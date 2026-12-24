@@ -118,7 +118,6 @@ config_defaults:
     history_limit: 1000
   security:
     idle_timeout_secs: 900
-    allow_plain_http: false
     wireguard:
       enabled: false
       port: 51820

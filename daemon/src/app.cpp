@@ -1,5 +1,7 @@
 #include "app.h"
 
+#include <arpa/inet.h>
+
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
@@ -229,16 +231,15 @@ void check_csrf(const Request& req, const std::string& session_id) {
         throw ApiError::bad_request("missing or invalid CSRF token");
 }
 
-// A Secure cookie is never sent back over plain HTTP, so only mark it on TLS.
-std::string cookie_header(const std::string& id, bool secure) {
-    return "id=" + id + "; HttpOnly; SameSite=Lax;" + (secure ? " Secure;" : "") + " Path=/";
+std::string cookie_header(const std::string& id) {
+    return "id=" + id + "; HttpOnly; SameSite=Lax; Secure; Path=/";
 }
 
 Response signed_in(AppState& app, const Request& req, const std::string& username,
                    const std::string& role) {
     app.sessions.erase(session_cookie(req));  // never reuse a pre-login id
     Response res = json_response({{"username", username}, {"role", role}});
-    res.headers["set-cookie"] = cookie_header(app.sessions.create(username, role), req.secure);
+    res.headers["set-cookie"] = cookie_header(app.sessions.create(username, role));
     return res;
 }
 
@@ -268,7 +269,7 @@ Response login(Ctx& c) {
 Response logout(Ctx& c) {
     c.app.sessions.erase(session_cookie(c.req));
     Response res = json_response({{"ok", true}});
-    res.headers["set-cookie"] = cookie_header("", c.req.secure) + "; Max-Age=0";
+    res.headers["set-cookie"] = cookie_header("") + "; Max-Age=0";
     return res;
 }
 
@@ -421,6 +422,32 @@ wc::BoardManifest load_manifest(const wc::Sysroot& root) {
     }
 }
 
+bool is_ipv6(const std::string& s) {
+    in6_addr a{};
+    return inet_pton(AF_INET6, s.c_str(), &a) == 1;
+}
+
+// The host of a Host header without its port, or "" if it is not a DNS name,
+// an IPv4 address or a bracketed IPv6 address.
+std::string safe_host(const std::string& header) {
+    std::string host = header;
+    std::string port;
+    const auto colon = header.rfind(':');
+    if (colon != std::string::npos && header.back() != ']') {
+        host = header.substr(0, colon);
+        port = header.substr(colon + 1);
+    }
+    if (port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos) return {};
+    if (host.size() > 2 && host.front() == '[' && host.back() == ']')
+        return is_ipv6(host.substr(1, host.size() - 2)) ? host : std::string();
+    const bool ok =
+        !host.empty() && host.size() <= 253 && std::all_of(host.begin(), host.end(), [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                   c == '.' || c == '-' || c == '_';
+        });
+    return ok ? host : std::string();
+}
+
 }  // namespace
 
 std::uint64_t now_secs() { return static_cast<std::uint64_t>(std::time(nullptr)); }
@@ -439,9 +466,13 @@ std::string csrf_token(const std::string& session_id) {
 }
 
 std::string https_redirect_location(const std::string& host_header,
-                                    const std::string& path_and_query, std::uint16_t tls_port) {
-    const std::string host = host_header.substr(0, host_header.rfind(':'));
-    return "https://" + host + ":" + std::to_string(tls_port) + path_and_query;
+                                    const std::string& path_and_query, std::uint16_t tls_port,
+                                    const std::string& local_ip) {
+    std::string host = safe_host(host_header);
+    if (host.empty()) host = is_ipv6(local_ip) ? "[" + local_ip + "]" : local_ip;
+    // Anything but an absolute path could change the host ("@other", "http://...").
+    const bool rooted = !path_and_query.empty() && path_and_query.front() == '/';
+    return "https://" + host + ":" + std::to_string(tls_port) + (rooted ? path_and_query : "/");
 }
 
 std::string Sessions::create(const std::string& username, const std::string& role) {
@@ -624,6 +655,8 @@ std::optional<Response> App::check_headers(const Request& req, std::size_t conte
 }
 
 Response App::handle(const Request& req) {
+    // The transport redirects plain HTTP before this; never serve it by mistake.
+    if (!req.secure) return error_response(403, "HTTPS is required");
     Response res = guarded([&] { return dispatch(req); });
     res.headers["strict-transport-security"] = "max-age=31536000";
     return res;

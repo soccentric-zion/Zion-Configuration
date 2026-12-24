@@ -149,12 +149,10 @@ TEST(Firewall, DefaultDenyKeepsUiOpen) {
     EXPECT_TRUE(has(r, "policy drop"));
     EXPECT_TRUE(has(r, "tcp dport 443 accept"));
 }
-TEST(Firewall, PlainHttpPortFollowsEnvironment) {
-    unsetenv("WEBCONFIG_PLAIN_HTTP");
-    EXPECT_TRUE(has(wc::render_nftables(Config{}), "tcp dport 80 drop"));
-    setenv("WEBCONFIG_PLAIN_HTTP", "1", 1);
-    EXPECT_TRUE(has(wc::render_nftables(Config{}), "tcp dport 80 accept"));
-    unsetenv("WEBCONFIG_PLAIN_HTTP");
+TEST(Firewall, UiAndRedirectPortsStayOpen) {
+    const auto r = wc::render_nftables(Config{});
+    EXPECT_TRUE(has(r, "tcp dport 8443 accept"));
+    EXPECT_TRUE(has(r, "tcp dport 80 accept"));
 }
 TEST(Firewall, OpensServicesAndCustomPorts) {
     const auto r = wc::render_nftables(iface_config({"ssh", "mqtt"}));

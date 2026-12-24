@@ -119,9 +119,7 @@ Response exposure(Ctx& c) {
         per_iface.push_back(
             {{"interface", iface.name}, {"open_services", full.at("open_services")}});
     }
-    return json_response({{"ui_always_reachable", true},
-                          {"plain_http", cfg.security.allow_plain_http},
-                          {"per_interface", per_iface}});
+    return json_response({{"ui_always_reachable", true}, {"per_interface", per_iface}});
 }
 
 Response trust(Ctx& c) {

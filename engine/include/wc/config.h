@@ -201,7 +201,6 @@ struct CertMeta {
 
 struct SecurityConfig {
     std::uint64_t session_idle_timeout_secs = 0;
-    bool allow_plain_http = false;
     WireGuardConfig wireguard;
     std::vector<CertMeta> certificates;
 

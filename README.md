@@ -78,9 +78,8 @@ make run-mock        # run against a throw-away fake sysroot
 
 ## Environment
 
-`WEBCONFIG_PORT` (8443), `WEBCONFIG_PLAIN_PORT` (8080; 80 on the target),
-`WEBCONFIG_PLAIN_HTTP` (`1` serves the UI there instead of redirecting; set on
-the target), `WEBCONFIG_DATA_DIR`
+`WEBCONFIG_PORT` (8443), `WEBCONFIG_PLAIN_PORT` (8080; 80 on the target,
+which only redirects to HTTPS), `WEBCONFIG_DATA_DIR`
 (`/data`), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
 `WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read),
 `WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`).

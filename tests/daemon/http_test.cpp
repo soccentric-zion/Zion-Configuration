@@ -127,6 +127,23 @@ TEST(Auth, FirstBootCreatesAdminAndSecureSession) {
         << "mutation without CSRF token";
 }
 
+TEST(Auth, NothingIsServedOverPlainHttp) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    for (const char* path : {"/", "/api/v1/auth/whoami", "/api/v1/auth/login", "/api/v1/system"}) {
+        wcd::Request req;
+        req.path = path;
+        req.secure = false;
+        req.cookies["id"] = admin.cookie.substr(3);
+        const auto res = h.app->handle(req);
+        EXPECT_EQ(res.status, 403) << path;
+        EXPECT_EQ(res.headers.count("strict-transport-security"), 0u) << path;
+        EXPECT_EQ(res.headers.count("set-cookie"), 0u) << path;
+    }
+    EXPECT_EQ(h.send("GET", "/api/v1/system", admin).headers.count("strict-transport-security"),
+              1u);
+}
+
 TEST(FirstBoot, NeedsTheSetupCode) {
     Harness h;
     const auto claim = [&](const Json& body) {
@@ -632,18 +649,15 @@ TEST(Security, PutApplyExposure) {
     auto r =
         h.send("PUT", "/api/v1/security", admin,
                Json{{"session_idle_timeout_secs", 1200},
-                    {"allow_plain_http", true},
                     {"wireguard", {{"enabled", false}, {"port", 51820}, {"peers", Json::array()}}},
                     {"certificates", Json::array()}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["session_idle_timeout_secs"], 1200);
-    EXPECT_EQ(r.json()["allow_plain_http"], true);
     r = h.send("POST", "/api/v1/security/apply", admin);
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["applied"][0], "wireguard");
     r = h.send("GET", "/api/v1/security/exposure", admin);
     ASSERT_EQ(r.status, 200) << r.body;
-    EXPECT_EQ(r.json()["plain_http"], true);
     EXPECT_TRUE(r.json().contains("per_interface"));
 }
 
