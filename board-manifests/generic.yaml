@@ -27,8 +27,6 @@ config_defaults:
   system:
     asset_tag: null
   services:
-    mqtt:
-      enabled: false
     log_levels: {}
   updates:
     ota:
@@ -48,7 +46,6 @@ config_defaults:
     enabled: false
     rules: []
     webhooks: []
-    mqtt_event_topic: null
     history_limit: 1000
   security:
     idle_timeout_secs: 900

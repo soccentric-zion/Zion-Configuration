@@ -1,5 +1,7 @@
 #include "wc/config.h"
 
+#include <algorithm>
+
 namespace wc {
 
 void to_json(Json& j, const SystemConfig& v) {
@@ -12,41 +14,13 @@ void from_json(const Json& j, SystemConfig& v) {
     field(j, "asset_tag", v.asset_tag, d.asset_tag);
 }
 
-void to_json(Json& j, const MqttConfig& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["host"] = encode(v.host);
-    j["port"] = encode(v.port);
-    j["tls"] = encode(v.tls);
-    j["username"] = encode(v.username);
-    j["password"] = encode(v.password);
-    j["client_cert_id"] = encode(v.client_cert_id);
-    j["client_id"] = encode(v.client_id);
-    j["base_topic"] = encode(v.base_topic);
-}
-void from_json(const Json& j, MqttConfig& v) {
-    expect_object(j);
-    const MqttConfig d{};  // value of an absent section
-    field(j, "enabled", v.enabled, d.enabled);
-    field(j, "host", v.host, d.host);
-    field(j, "port", v.port, d.port);
-    field(j, "tls", v.tls, d.tls);
-    field(j, "username", v.username, d.username);
-    field(j, "password", v.password, d.password);
-    field(j, "client_cert_id", v.client_cert_id, d.client_cert_id);
-    field(j, "client_id", v.client_id, d.client_id);
-    field(j, "base_topic", v.base_topic, d.base_topic);
-}
-
 void to_json(Json& j, const ServicesConfig& v) {
     j = Json::object();
-    j["mqtt"] = encode(v.mqtt);
     j["log_levels"] = encode(v.log_levels);
 }
 void from_json(const Json& j, ServicesConfig& v) {
     expect_object(j);
     const ServicesConfig d{};  // value of an absent section
-    field(j, "mqtt", v.mqtt, d.mqtt);
     field(j, "log_levels", v.log_levels, d.log_levels);
 }
 
@@ -155,7 +129,6 @@ void to_json(Json& j, const AlertsConfig& v) {
     j["enabled"] = encode(v.enabled);
     j["rules"] = encode(v.rules);
     j["webhooks"] = encode(v.webhooks);
-    j["mqtt_event_topic"] = encode(v.mqtt_event_topic);
 }
 void from_json(const Json& j, AlertsConfig& v) {
     expect_object(j);
@@ -163,7 +136,6 @@ void from_json(const Json& j, AlertsConfig& v) {
     field(j, "enabled", v.enabled, true);
     field(j, "rules", v.rules, d.rules);
     field(j, "webhooks", v.webhooks, d.webhooks);
-    field(j, "mqtt_event_topic", v.mqtt_event_topic, d.mqtt_event_topic);
 }
 
 void to_json(Json& j, const CertMeta& v) {
@@ -212,16 +184,21 @@ void from_json(const Json& j, Config& v) {
     field(j, "updates", v.updates, d.updates);
     field(j, "monitoring", v.monitoring, d.monitoring);
     field(j, "alerts", v.alerts, d.alerts);
+    // Settings stored or exported when alarms could be sent to an MQTT broker still load.
+    for (auto& rule : v.alerts.rules)
+        rule.actions.erase(std::remove(rule.actions.begin(), rule.actions.end(), "mqtt"),
+                           rule.actions.end());
     field(j, "security", v.security, d.security);
     field(j, "app_settings", v.app_settings, Json::object());
     expect_object(v.app_settings);
 }
 
-std::vector<std::string> moved_to_istate(const Json& config) {
+std::vector<std::string> removed_settings(const Json& config) {
     std::vector<std::string> out;
-    for (const char* path : {"/network", "/logs", "/io", "/security/wireguard", "/system/hostname",
-                             "/system/hardware_revision", "/system/serial_number", "/system/time",
-                             "/system/ssh", "/system/ntp_servers"})
+    for (const char* path :
+         {"/network", "/logs", "/io", "/security/wireguard", "/system/hostname",
+          "/system/hardware_revision", "/system/serial_number", "/system/time", "/system/ssh",
+          "/system/ntp_servers", "/services/mqtt", "/alerts/mqtt_event_topic"})
         if (config.contains(Json::json_pointer(path))) out.push_back(path);
     return out;
 }

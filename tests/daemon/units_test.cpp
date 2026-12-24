@@ -35,24 +35,10 @@ TEST(Dispatch, PayloadCarriesEventAndRule) {
     EXPECT_EQ(v["threshold"], 90.0);
 }
 
-TEST(Dispatch, WebhookAndMqttArguments) {
+TEST(Dispatch, WebhookArguments) {
     const auto web = wcd::webhook_args("https://hook.example/x", "/tmp/p.json");
     for (const char* a : {"-X", "POST", "@/tmp/p.json", "https://hook.example/x"})
         EXPECT_TRUE(contains(web, a)) << a;
-    EXPECT_EQ(wcd::mqtt_topic("soccentric/events", "disk-full"), "soccentric/events/disk-full");
-    EXPECT_EQ(wcd::mqtt_topic("soccentric/events/", "disk-full"), "soccentric/events/disk-full");
-
-    wc::MqttConfig cfg;
-    EXPECT_TRUE(wcd::mqtt_args(cfg, "t", "/p").empty());
-    cfg.host = "broker.local";
-    cfg.port = 8883;
-    cfg.tls = true;
-    cfg.username = "user";
-    cfg.password = "pass";
-    const auto args = wcd::mqtt_args(cfg, "soccentric/events/disk-full", "/p.json");
-    for (const char* a :
-         {"-h", "broker.local", "8883", "--cafile", "-u", "user", "-P", "pass", "@/p.json"})
-        EXPECT_TRUE(contains(args, a)) << a;
 }
 
 TEST(Dispatch, DoesNothingOffALiveRoot) {
@@ -60,12 +46,8 @@ TEST(Dispatch, DoesNothingOffALiveRoot) {
     wc::AlertsConfig alerts;
     alerts.enabled = true;
     alerts.webhooks = {"https://hook.example/x"};
-    alerts.mqtt_event_topic = "soccentric/events";
-    wc::MqttConfig mqtt;
-    mqtt.enabled = true;
-    mqtt.host = "broker.local";
-    wcd::dispatch_event(dir.sysroot(), alerts, mqtt, rule({"webhook", "mqtt"}), event());
-    wcd::dispatch_event(dir.sysroot(), alerts, mqtt, rule({"ui"}), event());
+    wcd::dispatch_event(dir.sysroot(), alerts, rule({"webhook"}), event());
+    wcd::dispatch_event(dir.sysroot(), alerts, rule({"ui"}), event());
     EXPECT_FALSE(wc::fs::exists(dir.sysroot().webconfig_dir() / "alert-out"));
 }
 

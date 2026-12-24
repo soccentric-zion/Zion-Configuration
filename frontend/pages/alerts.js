@@ -22,7 +22,7 @@ const METRICS = {
   'cert.*': { label: 'Days until any certificate expires', unit: ' days' },
 };
 const OPS = { '>': 'above', '<': 'below', '>=': 'at or above', '<=': 'at or below', '==': 'equal to', '!=': 'not equal to' };
-const ACTIONS = { ui: 'show in UI', webhook: 'call webhooks', mqtt: 'publish to MQTT' };
+const ACTIONS = { ui: 'show in UI', webhook: 'call webhooks' };
 
 function metricInfo(metric) {
   if (METRICS[metric]) return METRICS[metric];
@@ -50,7 +50,6 @@ export async function render(api, store) {
   const data = await api.get('/api/v1/alerts');
   const rules = (data.rules || []).slice();
   const webhooks = (data.webhooks || []).slice();
-  let mqttEventTopic = data.mqtt_event_topic || '';
   const enabled = Toggle({ label: 'Alarms enabled', checked: data.enabled === true });
 
   // ---------- Default rules (read-only, from the board manifest) --------
@@ -90,19 +89,18 @@ export async function render(api, store) {
   const thr = Field({ label: 'Threshold', type: 'number', value: '85' });
   const dur = Field({ label: 'For at least (s)', type: 'number', value: '60', min: 0 });
   const actWebhook = Toggle({ label: 'Call webhooks', checked: false });
-  const actMqtt = Toggle({ label: 'Publish to MQTT', checked: false });
   const preview = el('p', { class: 'rule-text' });
-  const draft = () => ({ id: id.get().trim(), enabled: true, metric: metric.get(), comparison: op.get(), threshold: Number(thr.get()), duration_secs: Number(dur.get()) || 0, actions: ['ui', ...(actWebhook.get() ? ['webhook'] : []), ...(actMqtt.get() ? ['mqtt'] : [])] });
+  const draft = () => ({ id: id.get().trim(), enabled: true, metric: metric.get(), comparison: op.get(), threshold: Number(thr.get()), duration_secs: Number(dur.get()) || 0, actions: ['ui', ...(actWebhook.get() ? ['webhook'] : [])] });
   const refreshPreview = () => { preview.textContent = describeRule(draft()); };
   const form = el('div', { 'data-no-dirty': '' },
     el('div', { class: 'form-grid' }, metric.wrap, op.wrap, thr.wrap, dur.wrap, id.wrap),
-    el('div', { class: 'row', style: 'gap:var(--space-5);margin-top:var(--space-4)' }, actWebhook.wrap, actMqtt.wrap),
+    el('div', { class: 'row', style: 'gap:var(--space-5);margin-top:var(--space-4)' }, actWebhook.wrap),
     el('div', { style: 'margin-top:var(--space-4)' }, el('div', { class: 'field-label' }, 'Reads as'), preview));
   form.addEventListener('input', refreshPreview);
   form.addEventListener('change', refreshPreview);
   refreshPreview();
 
-  const addCard = Card({ title: 'Add a rule', subtitle: 'Every alarm is shown in the UI and the event log; webhooks and MQTT are optional.' },
+  const addCard = Card({ title: 'Add a rule', subtitle: 'Every alarm is shown in the UI and the event log; webhooks are optional.' },
     form,
     ActionList(ActionRow('Add rule', 'Add this rule to the list; it takes effect when the page is saved.', Button({
       variant: 'outline',
@@ -118,7 +116,7 @@ export async function render(api, store) {
       },
     }, 'Add rule'))));
 
-  // ---------- Notification targets (webhook + MQTT event topic) ---------
+  // ---------- Notification targets (webhooks) ---------------------------
   const webhookHost = el('div', { class: 'stack' });
   const newHook = Field({ label: 'Webhook URL', placeholder: 'https://hooks.example.com/alerts' });
   function renderWebhooks() {
@@ -129,23 +127,21 @@ export async function render(api, store) {
       : EmptyState({ title: 'No webhook targets' }));
   }
   renderWebhooks();
-  const mqttTopic = Field({ label: 'MQTT topic prefix', value: mqttEventTopic, placeholder: 'zion/events', help: 'Each alarm publishes to <prefix>/<rule ID>.' });
-  mqttTopic.input.addEventListener('change', () => { mqttEventTopic = mqttTopic.get(); });
 
   const notifyCard = Card({
     title: 'Notification targets',
-    subtitle: 'Webhooks receive a JSON POST for each fired or cleared alarm. MQTT events go to the broker set under Network → Cloud.',
+    subtitle: 'Webhooks receive a JSON POST for each fired or cleared alarm.',
   }, webhookHost, el('div', { class: 'field-row', 'data-no-dirty': '' }, newHook.wrap, Button({ variant: 'outline', onClick: () => {
     const u = newHook.get().trim();
     if (!u) { store.toast('Enter a webhook URL', 'error'); return; }
     webhooks.push(u); newHook.set(''); renderWebhooks(); markDirty();
-  } }, 'Add webhook')), mqttTopic.wrap);
+  } }, 'Add webhook')));
 
   // ---------- Save ------------------------------------------------------
   const rulesCard = Card({
     title: 'Your rules', footer: ActionList(ActionRow('Save all rules', 'Store the rules and notification settings.', Button({
       onClick: async () => {
-        await api.put('/api/v1/alerts', { enabled: enabled.get(), rules, webhooks, mqtt_event_topic: mqttEventTopic || null });
+        await api.put('/api/v1/alerts', { enabled: enabled.get(), rules, webhooks });
         store.toast('Alert rules saved', 'success');
       },
     }, 'Save rules'))),

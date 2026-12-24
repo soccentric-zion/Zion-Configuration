@@ -86,7 +86,7 @@ export async function render(api, store) {
   ]);
   const certsCard = Card({
     title: 'Certificates',
-    subtitle: 'CA and client certificates for MQTT and VPN. Expiry dates feed the certificate alarm.',
+    subtitle: 'CA and client certificates for VPN. Expiry dates feed the certificate alarm.',
     footer: ActionList(ActionRow('Upload certificate', 'Add a CA or client cert to the device store. The PEM is validated before it is saved.', Button({
       onClick: async () => {
         const v = await formDialog({

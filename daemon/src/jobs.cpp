@@ -1,5 +1,7 @@
 #include "jobs.h"
 
+#include <algorithm>
+
 #include "http.h"
 #include "wc/log.h"
 #include "wc/process.h"
@@ -55,58 +57,17 @@ std::vector<std::string> webhook_args(const std::string& url, const wc::fs::path
             url};
 }
 
-std::string mqtt_topic(const std::string& base, const std::string& rule_id) {
-    std::string b = base;
-    while (!b.empty() && b.back() == '/') b.pop_back();
-    return b + "/" + rule_id;
-}
-
-std::vector<std::string> mqtt_args(const wc::MqttConfig& cfg, const std::string& topic,
-                                   const wc::fs::path& payload_file) {
-    const std::string host = cfg.host.value_or("");
-    if (host.empty()) return {};
-    std::vector<std::string> args = {"-h", host,  "-p", std::to_string(cfg.port.value_or(1883)),
-                                     "-t", topic, "-f", "@" + payload_file.string()};
-    if (cfg.tls) {
-        args.push_back("--cafile");
-        args.push_back("/etc/ssl/certs/ca-certificates.crt");
-    }
-    if (cfg.username) {
-        args.push_back("-u");
-        args.push_back(*cfg.username);
-    }
-    if (cfg.password) {
-        args.push_back("-P");
-        args.push_back(*cfg.password);
-    }
-    return args;
-}
-
 void dispatch_event(const wc::Sysroot& root, const wc::AlertsConfig& alerts,
-                    const wc::MqttConfig& mqtt, const wc::AlertRule& rule,
-                    const wc::AlertEvent& event) {
+                    const wc::AlertRule& rule, const wc::AlertEvent& event) {
     if (!root.is_real_root()) return;
-    bool webhook = false;
-    bool publish = false;
-    for (const auto& a : rule.actions) {
-        webhook = webhook || a == "webhook";
-        publish = publish || a == "mqtt";
-    }
-    if (!webhook && !publish) return;
+    if (std::find(rule.actions.begin(), rule.actions.end(), "webhook") == rule.actions.end() ||
+        alerts.webhooks.empty())
+        return;
     const std::string payload = event_payload(event, rule);
     try {
-        if (webhook && !alerts.webhooks.empty()) {
-            const auto file = stage_payload(root, event, payload);
-            for (const auto& url : alerts.webhooks)
-                send("curl", webhook_args(url, file), "alert webhook POST to " + url);
-        }
-        const std::string base = alerts.mqtt_event_topic.value_or("");
-        if (publish && !base.empty() && mqtt.enabled) {
-            const auto file = stage_payload(root, event, payload);
-            const auto topic = mqtt_topic(base, event.rule_id);
-            const auto args = mqtt_args(mqtt, topic, file);
-            if (!args.empty()) send("mosquitto_pub", args, "alert MQTT publish to " + topic);
-        }
+        const auto file = stage_payload(root, event, payload);
+        for (const auto& url : alerts.webhooks)
+            send("curl", webhook_args(url, file), "alert webhook POST to " + url);
     } catch (const std::exception& e) {
         spdlog::warn("alert dispatch failed: {}", e.what());
     }

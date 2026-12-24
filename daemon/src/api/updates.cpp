@@ -44,7 +44,6 @@ Json member_or_null(const Json& j, const char* key) {
 
 void redact_secrets(wc::Config& cfg, const wc::Schema& schema) {
     const std::string redacted = "[redacted]";
-    if (cfg.services.mqtt.password) cfg.services.mqtt.password = redacted;
     if (!cfg.monitoring.telemetry.password.empty()) cfg.monitoring.telemetry.password = redacted;
     for (const auto& [stem, d] : schema.descriptors()) {
         if (!starts_with(d.id, "app:") || !cfg.app_settings.is_object() ||
@@ -277,7 +276,7 @@ Response restore(Ctx& c) {
          // Entries whose key is not in the backup.
          {"skipped", skipped},
          // Settings of an older version, which are not applied.
-         {"ignored", content.contains("config") ? wc::moved_to_istate(content["config"])
+         {"ignored", content.contains("config") ? wc::removed_settings(content["config"])
                                                 : std::vector<std::string>{}}});
 }
 

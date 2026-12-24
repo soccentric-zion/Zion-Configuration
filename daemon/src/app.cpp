@@ -66,9 +66,6 @@ const std::vector<Route>& routes() {
         {"POST", "/services/:/start", a::services::start},
         {"POST", "/services/:/stop", a::services::stop},
         {"POST", "/services/:/restart", a::services::restart},
-        {"GET", "/services/mqtt", a::services::get_mqtt},
-        {"PUT", "/services/mqtt", a::services::put_mqtt},
-        {"POST", "/services/mqtt/test", a::services::test_mqtt},
         {"GET", "/schemas", a::services::schemas},
         {"GET", "/apps/:/settings", a::services::get_app_settings},
         {"PUT", "/apps/:/settings", a::services::put_app_settings},
@@ -736,7 +733,7 @@ void App::alert_tick(std::uint64_t now) {
         record(e);
         for (const auto& rule : rules) {
             if (rule.id != e.rule_id) continue;
-            dispatch_event(app.engine->sysroot, config.alerts, config.services.mqtt, rule, e);
+            dispatch_event(app.engine->sysroot, config.alerts, rule, e);
             break;
         }
     }

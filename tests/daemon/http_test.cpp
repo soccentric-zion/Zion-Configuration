@@ -740,18 +740,15 @@ TEST(Alerts, DefaultPacksPushTargetsAndValidation) {
                        {"comparison", ">"},
                        {"threshold", 85.0},
                        {"duration_secs", 60},
-                       {"actions", {"ui", "webhook", "mqtt"}}};
-    const Json good = {{"enabled", true},
-                       {"rules", {rule}},
-                       {"webhooks", {"https://hooks.example.com/alerts"}},
-                       {"mqtt_event_topic", "soccentric/events"}};
+                       {"actions", {"ui", "webhook"}}};
+    const Json good = {
+        {"enabled", true}, {"rules", {rule}}, {"webhooks", {"https://hooks.example.com/alerts"}}};
     ASSERT_EQ(h.send("PUT", "/api/v1/alerts", admin, good).status, 200);
     v = h.send("GET", "/api/v1/alerts", admin).json();
     EXPECT_EQ(v["enabled"], true);
-    EXPECT_EQ(v["mqtt_event_topic"], "soccentric/events");
     EXPECT_EQ(v["webhooks"][0], "https://hooks.example.com/alerts");
     EXPECT_EQ(v["rules"][0]["metric"], "temp");
-    EXPECT_EQ(v["rules"][0]["actions"].size(), 3u);
+    EXPECT_EQ(v["rules"][0]["actions"].size(), 2u);
 
     const auto rejected = [&](const std::function<void(Json&)>& change) {
         Json bad = good;
@@ -761,6 +758,7 @@ TEST(Alerts, DefaultPacksPushTargetsAndValidation) {
     rejected([](Json& j) { j["rules"][0]["metric"] = ""; });
     rejected([](Json& j) { j["rules"].push_back(j["rules"][0]); });
     rejected([](Json& j) { j["rules"][0]["actions"] = {"email"}; });
+    rejected([](Json& j) { j["rules"][0]["actions"] = {"ui", "mqtt"}; });
     rejected([](Json& j) { j["webhooks"] = {"file:///etc/passwd"}; });
 }
 

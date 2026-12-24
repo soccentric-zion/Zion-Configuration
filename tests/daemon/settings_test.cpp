@@ -320,7 +320,10 @@ TEST_F(SettingsApi, RestoreOfAnOldBackupSaysWhatItIgnores) {
 TEST(Upgrade, OldDeviceSettingsAreRemovedNotApplied) {
     test::TempDir d;
     const std::string old =
-        R"({"alerts":{"enabled":true,"webhooks":["https://example.com/a"]},)"
+        R"({"alerts":{"enabled":true,"webhooks":["https://example.com/a"],)"
+        R"("mqtt_event_topic":"old/events","rules":[{"id":"hot","enabled":true,"metric":"temp",)"
+        R"("comparison":">","threshold":80,"duration_secs":0,"actions":["ui","mqtt"]}]},)"
+        R"("services":{"mqtt":{"enabled":true,"host":"broker","password":"old-planted-mqtt"}},)"
         R"("network":{"wifi":[{"ssid":"Old","psk":"old-planted-psk"}]},)"
         R"("security":{"session_idle_timeout_secs":1200,"wireguard":{"enabled":true}}})";
     wc::make_dirs(d.sysroot().webconfig_dir());
@@ -334,14 +337,17 @@ TEST(Upgrade, OldDeviceSettingsAreRemovedNotApplied) {
     const auto state = wcd::build_state(d.sysroot());
     EXPECT_EQ(state->engine->load().alerts.webhooks.size(), 1u);
     EXPECT_EQ(state->engine->load().security.session_idle_timeout_secs, 1200u);
+    ASSERT_EQ(state->engine->load().alerts.rules.size(), 1u);
+    EXPECT_EQ(state->engine->load().alerts.rules[0].actions, std::vector<std::string>{"ui"});
     bool audited = false;
     for (const auto& e : state->audit->read_all())
-        audited = audited || (e.action == "upgrade.settings_removed" &&
-                              has(*e.detail, "/network") && has(*e.detail, "/security/wireguard"));
+        audited =
+            audited || (e.action == "upgrade.settings_removed" && has(*e.detail, "/network") &&
+                        has(*e.detail, "/security/wireguard") && has(*e.detail, "/services/mqtt"));
     EXPECT_TRUE(audited);
     for (const auto& f : wc::fs::directory_iterator(d.sysroot().webconfig_dir()))
         if (f.is_regular_file()) {
-            EXPECT_FALSE(has(test::slurp(f.path()), "old-planted-psk")) << f.path();
+            EXPECT_FALSE(has(test::slurp(f.path()), "old-planted")) << f.path();
         }
     // Once only.
     EXPECT_TRUE(state->engine->store.drop_moved().empty());

@@ -166,7 +166,7 @@ std::vector<std::string> ConfigStore::drop_moved() const {
                 if (!st.step()) continue;
                 raw = parse_json(st.text(0));
             }
-            const auto found = moved_to_istate(raw);
+            const auto found = removed_settings(raw);
             if (found.empty()) continue;
             for (const auto& path : found) {
                 const Json::json_pointer p(path);

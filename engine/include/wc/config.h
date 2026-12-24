@@ -21,20 +21,7 @@ struct SystemConfig {
     OptString asset_tag;
 };
 
-struct MqttConfig {
-    bool enabled = false;
-    OptString host;
-    std::optional<std::uint16_t> port;
-    bool tls = false;
-    OptString username;
-    OptString password;
-    OptString client_cert_id;
-    OptString client_id;
-    OptString base_topic;
-};
-
 struct ServicesConfig {
-    MqttConfig mqtt;
     std::map<std::string, std::string> log_levels;
 };
 
@@ -86,7 +73,6 @@ struct AlertsConfig {
     bool enabled = true;
     std::vector<AlertRule> rules;
     std::vector<std::string> webhooks;
-    OptString mqtt_event_topic;
 };
 
 struct CertMeta {
@@ -115,15 +101,14 @@ struct Config {
     Json app_settings = Json::object();
 };
 
-// Settings of older versions that the device service (istate) holds now, as
-// JSON pointers, as far as `config` contains them.
-std::vector<std::string> moved_to_istate(const Json& config);
+// Settings of older versions that the device service (istate) holds now or that
+// are gone (MQTT), as JSON pointers, as far as `config` contains them.
+std::vector<std::string> removed_settings(const Json& config);
 
 #define WC_JSON(T)                     \
     void to_json(Json& j, const T& v); \
     void from_json(const Json& j, T& v);
 WC_JSON(SystemConfig)
-WC_JSON(MqttConfig)
 WC_JSON(ServicesConfig)
 WC_JSON(OtaConfig)
 WC_JSON(BackupConfig)

@@ -64,7 +64,7 @@ void validate(const wc::AlertsConfig& cfg) {
         if (!ops.count(r.comparison))
             throw ApiError::bad_request("rule " + r.id + " bad comparison");
         for (const auto& a : r.actions)
-            if (a != "ui" && a != "webhook" && a != "mqtt")
+            if (a != "ui" && a != "webhook")
                 throw ApiError::bad_request("rule " + r.id + " bad action " + a);
         if (!seen.insert(r.id).second)
             throw ApiError::bad_request("duplicate alert rule id " + r.id);
@@ -83,7 +83,6 @@ Response get(Ctx& c) {
                           {"rules", alerts.at("rules")},
                           {"default_rules", wc::encode(c.app.manifest.default_alert_rules)},
                           {"webhooks", cfg.alerts.webhooks},
-                          {"mqtt_event_topic", wc::encode(cfg.alerts.mqtt_event_topic)},
                           {"history", wc::encode(read_history(c))}});
 }
 
