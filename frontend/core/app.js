@@ -91,5 +91,6 @@ labelTableCells(document.getElementById('view'));
 
 // Commit/confirm banner buttons.
 document.getElementById('confirm-btn').addEventListener('click', () => Store.confirmNow());
+document.getElementById('revert-btn').addEventListener('click', () => Store.revertNow());
 
 authController.bootstrap();

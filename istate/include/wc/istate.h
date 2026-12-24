@@ -53,6 +53,8 @@ public:
     istate::SetConfigReply set_config(const std::string& daemon, const std::string& yaml,
                                       const std::string& actor, bool force = false);
     instr::common::Ack confirm_change(const std::string& change_id, const std::string& actor);
+    // Undoes a waiting change now instead of at its deadline.
+    instr::common::Ack revert_change(const std::string& change_id, const std::string& actor);
     istate::SpokeStatusList list_spokes();
     instr::common::Ack spoke_control(const std::string& daemon, const std::string& action,
                                      const std::string& reason);

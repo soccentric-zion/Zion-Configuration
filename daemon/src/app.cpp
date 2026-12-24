@@ -61,6 +61,7 @@ const std::vector<Route>& routes() {
         {"GET", "/settings/pending", a::settings::pending},
         {"GET", "/settings/status", a::settings::status},
         {"POST", "/settings/confirm", a::settings::confirm},
+        {"POST", "/settings/revert", a::settings::revert},
         {"POST", "/network/connectivity-test", a::network::connectivity_test},
         {"GET", "/services", a::services::list},
         {"POST", "/services/:/start", a::services::start},

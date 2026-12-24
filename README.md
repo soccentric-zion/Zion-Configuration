@@ -106,7 +106,8 @@ firewall, WireGuard, SSH, host name, time zone, time servers) with stored
 passwords shown as `********`. `PUT` changes whole top-level sections; a refused
 value is reported with its JSON pointer. A network change returns
 `pending: {change_id, seconds_left}` and is undone by istate unless
-`POST /api/v1/settings/confirm` follows in time.
+`POST /api/v1/settings/confirm` follows in time. `POST /api/v1/settings/revert`
+undoes it at once.
 
 An older version kept these settings in `config.db` and applied them itself.
 They are removed at the first start, not imported, because importing them could

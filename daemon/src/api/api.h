@@ -78,6 +78,7 @@ WC_HANDLER(put);
 WC_HANDLER(pending);
 WC_HANDLER(status);
 WC_HANDLER(confirm);
+WC_HANDLER(revert);
 }  // namespace settings
 namespace network {
 WC_HANDLER(get);

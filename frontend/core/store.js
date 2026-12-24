@@ -91,6 +91,23 @@ export const Store = {
       button.disabled = false;
     }
   },
+  /** Undo the change on trial now instead of at the end of the countdown. */
+  async revertNow() {
+    const pending = this.pendingConfirm;
+    if (!pending) return;
+    const button = document.getElementById('revert-btn');
+    button.disabled = true;
+    try {
+      await api.post('/api/v1/settings/revert', { change_id: pending.change_id });
+      if (this.pendingConfirm === pending) this.hideConfirm();
+      toast('The device is going back to the previous settings.', 'success');
+      this.reload();
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  },
   /** Show a change that another session or an earlier page started. */
   async resumeConfirm() {
     try {

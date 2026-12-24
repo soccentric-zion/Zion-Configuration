@@ -124,6 +124,14 @@ instr::common::Ack IstateClient::confirm_change(const std::string& change_id,
     return unary(&Stub::ConfirmChange, req, kWrite);
 }
 
+instr::common::Ack IstateClient::revert_change(const std::string& change_id,
+                                               const std::string& actor) {
+    istate::ConfirmChangeRequest req;
+    req.set_change_id(change_id);
+    req.set_actor(actor);
+    return unary(&Stub::RevertChange, req, kWrite);
+}
+
 istate::SpokeStatusList IstateClient::list_spokes() {
     return unary(&Stub::ListSpokes, istate::ListSpokesRequest{}, kRead);
 }

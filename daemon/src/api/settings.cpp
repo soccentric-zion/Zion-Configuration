@@ -52,4 +52,13 @@ Response confirm(Ctx& c) {
     return json_response({{"confirmed", true}});
 }
 
+Response revert(Ctx& c) {
+    const auto id = c.body_strings({"change_id"})[0];
+    c.require_admin("settings.revert");
+    if (id.empty()) throw ApiError::bad_request("change_id is empty");
+    c.app.settings->revert(id, c.user);
+    c.audit("settings.revert", id);
+    return json_response({{"reverted", true}});
+}
+
 }  // namespace wcd::api::settings

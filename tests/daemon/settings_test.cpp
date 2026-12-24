@@ -1,10 +1,16 @@
 // Device settings through istate: masking, field errors, confirmation.
 #include "settings.h"
 
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
+
+#include <sstream>
+
 #include "harness.h"
 #include "wc/sqlite.h"
 #include "wc/yaml.h"
 
+using test::add_user;
 using test::Client;
 using test::Harness;
 using test::has;
@@ -226,6 +232,80 @@ TEST_F(SettingsApi, ChangeOnTrialIsShownAndConfirmed) {
     EXPECT_EQ(confirm().status, 200);
     EXPECT_TRUE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
     EXPECT_TRUE(has(h.audit(admin), "settings.confirm"));
+}
+
+TEST_F(SettingsApi, ChangeOnTrialCanBeRevertedAtOnce) {
+    on_trial(h);
+    ASSERT_EQ(put({{"interfaces", Json::array()}}).status, 200);
+    add_user(h, admin, "tech", "operator");
+    const auto revert = [&](const Client& who) {
+        return h.send("POST", "/api/v1/settings/revert", who, Json{{"change_id", "chg-1"}});
+    };
+    EXPECT_EQ(revert(h.login("tech")).status, 403);
+    h.istate.on_revert = [](const auto&, test::common::Ack& out) {
+        out.set_ok(false);
+        out.set_message("no such change is waiting");
+        return grpc::Status::OK;
+    };
+    const auto refused = revert(admin);
+    EXPECT_EQ(refused.status, 409);
+    EXPECT_TRUE(has(refused.body, "no such change")) << refused.body;
+    EXPECT_FALSE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
+    h.istate.on_revert = nullptr;
+    EXPECT_EQ(revert(admin).status, 200);
+    EXPECT_TRUE(h.send("GET", "/api/v1/settings/pending", admin).json()["pending"].is_null());
+    EXPECT_TRUE(has(h.audit(admin), "settings.revert"));
+    const std::lock_guard lock(h.istate.mu);
+    ASSERT_EQ(h.istate.reverts.size(), 2u);
+    EXPECT_EQ(h.istate.reverts[1].change_id(), "chg-1");
+    EXPECT_EQ(h.istate.reverts[1].actor(), "admin");
+}
+
+// The secrets stay out of everything a browser, a log or a file can show.
+TEST_F(SettingsApi, SecretsLeaveTheDaemonOnlyTowardsIstate) {
+    std::ostringstream log;
+    const auto before = spdlog::default_logger();
+    spdlog::set_default_logger(std::make_shared<spdlog::logger>(
+        "test", std::make_shared<spdlog::sinks::ostream_sink_mt>(log)));
+    spdlog::set_level(spdlog::level::trace);
+    h.istate.configs["networkd"] =
+        std::string(kDocument) +
+        "wireguard: [{name: wg0, private_key: stored-psk-own, peers: [{public_key: PUB,"
+        " preshared_key: stored-psk-peer}]}]\n";
+    add_user(h, admin, "tech", "operator");
+    add_user(h, admin, "guest", "viewer");
+    for (const Client& who : {admin, h.login("tech"), h.login("guest")})
+        for (const char* path : {"/settings", "/settings/status", "/settings/pending", "/system",
+                                 "/network", "/updates/backup", "/updates/diagnostics", "/logs",
+                                 "/logs/audit", "/hq/link", "/alerts"}) {
+            const auto r = h.send("GET", std::string("/api/v1") + path, who);
+            EXPECT_FALSE(has(r.body, "stored-psk")) << path;
+        }
+    const auto read = h.send("GET", "/api/v1/settings", h.login("guest"));
+    EXPECT_EQ(read.json()["settings"]["wireguard"][0]["peers"][0]["preshared_key"], "********");
+
+    // Saved back unchanged: istate gets the stored values, never the mask.
+    const Json shown = h.send("GET", "/api/v1/settings", admin).json()["settings"];
+    ASSERT_EQ(put({{"wifi", shown["wifi"]}}).status, 200);
+    EXPECT_EQ(last_sent(h)["wifi"]["client"]["networks"][0]["psk"], "stored-psk-one");
+    EXPECT_FALSE(has(last_sent(h).dump(), "****"));
+
+    // Refused, or not readable at all: the message must not quote the document.
+    h.istate.on_set = [](const auto&, test::istate::SetConfigReply& out) {
+        out.set_ok(false);
+        out.set_error("[/wifi/client/networks/0/ssid] is empty");
+        return grpc::Status::OK;
+    };
+    EXPECT_FALSE(has(put({{"wifi", shown["wifi"]}}).body, "stored-psk"));
+    h.istate.configs["networkd"] = "wifi: {client: {psk: stored-psk-one\n  \"stored-psk-two: [";
+    const auto broken = h.send("GET", "/api/v1/settings", admin);
+    EXPECT_EQ(broken.status, 502);
+    EXPECT_FALSE(has(broken.body, "stored-psk")) << broken.body;
+
+    EXPECT_FALSE(has(h.audit(admin), "stored-psk"));
+    spdlog::set_default_logger(before);
+    EXPECT_FALSE(log.str().empty());
+    EXPECT_FALSE(has(log.str(), "stored-psk")) << log.str();
 }
 
 TEST_F(SettingsApi, LateConfirmationIsAnErrorAndTheTrialEnds) {

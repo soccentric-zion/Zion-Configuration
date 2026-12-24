@@ -53,6 +53,8 @@ public:
 
     std::optional<PendingChange> pending() const;
     void confirm(const std::string& change_id, const std::string& actor);
+    // Undoes a change on trial now.
+    void revert(const std::string& change_id, const std::string& actor);
 
 private:
     wc::Json load() const;

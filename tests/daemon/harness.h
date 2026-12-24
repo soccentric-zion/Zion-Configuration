@@ -128,4 +128,11 @@ public:
     std::unique_ptr<wcd::App> app;
 };
 
+inline void add_user(Harness& h, const Client& admin, const std::string& name,
+                     const std::string& role) {
+    const auto r = h.send("POST", "/api/v1/system/users", admin,
+                          Json{{"username", name}, {"password", "password1"}, {"role", role}});
+    ASSERT_EQ(r.status, 200) << r.body;
+}
+
 }  // namespace test

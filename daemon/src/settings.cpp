@@ -276,4 +276,13 @@ void Settings::confirm(const std::string& change_id, const std::string& actor) {
     if (pending_ && pending_->id == change_id) pending_.reset();
 }
 
+void Settings::revert(const std::string& change_id, const std::string& actor) {
+    const auto ack = istate_.revert_change(change_id, actor);
+    if (!ack.ok())
+        throw SettingsError(
+            409, ack.message().empty() ? "the change could not be undone" : ack.message());
+    const std::lock_guard lock(mu_);
+    if (pending_ && pending_->id == change_id) pending_.reset();
+}
+
 }  // namespace wcd

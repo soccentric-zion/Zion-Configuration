@@ -55,6 +55,7 @@ public:
     std::vector<istate::TailSpec> tails;
     bool has_power = true;  // false: an istate without the call
     std::vector<istate::ConfirmChangeRequest> confirms;
+    std::vector<istate::ConfirmChangeRequest> reverts;
     std::vector<istate::PairHqRequest> pairings;
     std::vector<istate::UpdateActionRequest> update_actions;
     istate::SpokeStatusList spokes;
@@ -74,6 +75,7 @@ public:
     std::function<grpc::Status(const istate::ResetRequest&, common::Ack&)> on_reset;
     std::function<grpc::Status(const istate::PowerRequest&, common::Ack&)> on_power;
     std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_confirm;
+    std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_revert;
     std::function<grpc::Status(const istate::PairHqRequest&, istate::PairHqReply&)> on_pair;
     std::function<grpc::Status(const istate::UpdateActionRequest&, common::Ack&)> on_update_action;
     // Runs after every chunk; a failure refuses the rest of the upload.
@@ -125,6 +127,13 @@ private:
         confirms.push_back(*in);
         out->set_ok(true);
         return run(on_confirm, *in, *out);
+    }
+    Status RevertChange(Ctx*, const istate::ConfirmChangeRequest* in, common::Ack* out) override {
+        if (const Status s = enter("RevertChange"); !s.ok()) return s;
+        const std::lock_guard lock(mu);
+        reverts.push_back(*in);
+        out->set_ok(true);
+        return run(on_revert, *in, *out);
     }
     Status ListSpokes(Ctx*, const istate::ListSpokesRequest*,
                       istate::SpokeStatusList* out) override {
