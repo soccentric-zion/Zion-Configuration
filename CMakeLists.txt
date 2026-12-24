@@ -28,6 +28,7 @@ find_package(nlohmann_json REQUIRED)
 find_package(spdlog REQUIRED)
 
 add_subdirectory(engine)
+add_subdirectory(istate)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/daemon/CMakeLists.txt)
   find_package(Drogon CONFIG REQUIRED)
   add_subdirectory(daemon)

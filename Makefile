@@ -21,20 +21,27 @@ IN_BUILD = docker run --rm -i $(DOCKER_TTY) -u $(shell id -u):$(shell id -g) \
 	-e HOME=/tmp -v $(CURDIR):/workspace -w /workspace $(BUILD_IMAGE)
 BUILD_DIR ?= build
 CMAKE_FLAGS ?=
-SOURCES = find engine daemon tests -name '*.cpp' -o -name '*.h'
+JOBS ?=
+SOURCES = find engine istate daemon tests -name '*.cpp' -o -name '*.h'
 WEBCONFIG_PORT ?= 8443
 export WEBCONFIG_PORT
 
-.PHONY: help build test test-sanitize lint fmt run run-mock stop clean check
+.PHONY: help build test test-sanitize lint check-protos sync-protos fmt run run-mock stop clean check
 
 test: ## Engine + HTTP tests (fake sysroot, no hardware)
-	$(IN_BUILD) sh -c 'cmake -S . -B $(BUILD_DIR) -G Ninja $(CMAKE_FLAGS) && cmake --build $(BUILD_DIR) && ctest --test-dir $(BUILD_DIR) --output-on-failure -j"$$(nproc)"'
+	$(IN_BUILD) sh -c 'cmake -S . -B $(BUILD_DIR) -G Ninja $(CMAKE_FLAGS) && cmake --build $(BUILD_DIR) $(JOBS:%=-j%) && ctest --test-dir $(BUILD_DIR) --output-on-failure -j"$$(nproc)"'
 
 test-sanitize: ## The tests under AddressSanitizer and UBSan
 	$(MAKE) test BUILD_DIR=build-asan CMAKE_FLAGS=-DWEBCONFIG_SANITIZE=ON
 
 lint: ## cppcheck + clang-format check
-	$(IN_BUILD) sh -c "cppcheck --quiet --error-exitcode=1 --enable=warning,performance,portability --std=c++17 --suppress=missingIncludeSystem --suppress=normalCheckLevelMaxBranches -I engine/include -I daemon/src engine/src daemon/src && $(SOURCES) | xargs clang-format --dry-run --Werror"
+	$(IN_BUILD) sh -c "cppcheck --quiet --error-exitcode=1 --enable=warning,performance,portability --std=c++17 --suppress=missingIncludeSystem --suppress=normalCheckLevelMaxBranches -I engine/include -I istate/include -I daemon/src engine/src istate/src daemon/src && $(SOURCES) | xargs clang-format --dry-run --Werror"
+
+check-protos: ## Compare istate/proto with Zion-Instrumentation's master
+	tools/check-protos.sh
+
+sync-protos: ## Take the current .proto files from Zion-Instrumentation
+	tools/check-protos.sh --sync
 
 fmt: ## Format the sources in place
 	$(IN_BUILD) sh -c "$(SOURCES) | xargs clang-format -i"
@@ -114,7 +121,7 @@ docker-clean: ## Remove the built image
 	$(MAKE) -C docker clean IMAGE_NAME=zion-webconfigd
 
 # Convenience alias: full validation gate (§9 step 6).
-check: build test lint ## Full validation gate: build (Docker) && test && lint
+check: build test lint check-protos ## Full validation gate: build (Docker) && test && lint
 
 # ── Fleet-standard aliases ────────────────────────────────────────────────────
 # Same verbs mean the same thing in every repo; these forward to this

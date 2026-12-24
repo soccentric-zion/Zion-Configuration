@@ -372,6 +372,22 @@ Response guarded(F&& f) {
         }
     } catch (const SystemdError& e) {
         return error_response(422, e.what());
+    } catch (const wc::IstateError& e) {
+        using K = wc::IstateError::Kind;
+        switch (e.kind()) {
+            case K::Unavailable:
+                return error_response(503, e.what());
+            case K::Timeout:
+                return error_response(504, e.what());
+            case K::NotFound:
+                return error_response(404, e.what());
+            case K::Invalid:
+                return error_response(400, e.what());
+            case K::Unsupported:
+                return error_response(501, e.what());
+            default:
+                return error_response(502, e.what());
+        }
     } catch (const std::exception& e) {
         spdlog::error("unhandled error: {}", e.what());
         return error_response(500, "internal error");
@@ -625,6 +641,9 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     state->audit = std::make_unique<wc::AuditLog>(dir / "config.db", 256 * 1024);
     state->update_backend = make_update_backend(root);
     state->systemd = make_systemd(root);
+    const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
+    state->istate = std::make_unique<wc::IstateClient>(
+        socket ? std::string(socket) : root.join(wc::kIstateSocket).string());
     return state;
 }
 

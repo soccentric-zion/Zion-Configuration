@@ -53,8 +53,9 @@ role-based access. Network changes are provisional until confirmed.
 
 ```
 engine/            C++ library: config store, appliers, schema, manifest, users, alerts
+istate/            client of istate, the device service (gRPC over a Unix socket)
 daemon/            webconfigd: Drogon transport, sessions, CSRF, TLS, APIs, SSE, timers
-tests/             GoogleTest suites for both
+tests/             GoogleTest suites; `fake_istate.h` is an in-process istate
 frontend/          vanilla JS
 schemas/           *.schema.json
 board-manifests/   zion.json and the generic.yaml fallback
@@ -71,6 +72,8 @@ make build           # production image zion-webconfigd
 make test            # tests, fake sysroot, no hardware
 make test-sanitize   # tests under ASan and UBSan
 make lint            # cppcheck and clang-format
+make check-protos    # compare istate/proto with Zion-Instrumentation, its owner
+make sync-protos     # take the current .proto files
 make fmt             # format sources
 make run             # run the image, state in ./data
 make run-mock        # run against a throw-away fake sysroot
@@ -82,7 +85,8 @@ make run-mock        # run against a throw-away fake sysroot
 which only redirects to HTTPS), `WEBCONFIG_DATA_DIR`
 (`/data`), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
 `WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read),
-`WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`).
+`WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`), `WEBCONFIG_ISTATE_SOCKET`
+(`/run/instrumentation/configuration.sock`).
 
 ## First administrator
 

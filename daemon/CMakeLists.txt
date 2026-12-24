@@ -12,7 +12,7 @@ add_library(webconfig_app STATIC
 target_include_directories(webconfig_app
   PUBLIC src
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(webconfig_app PUBLIC webconfig_engine PkgConfig::SYSTEMD OpenSSL::SSL OpenSSL::Crypto)
+target_link_libraries(webconfig_app PUBLIC webconfig_engine webconfig_istate PkgConfig::SYSTEMD OpenSSL::SSL OpenSSL::Crypto)
 
 add_executable(webconfigd src/main.cpp src/server.cpp)
 target_compile_definitions(webconfigd PRIVATE WEBCONFIG_VERSION="${PROJECT_VERSION}")

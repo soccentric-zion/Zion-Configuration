@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libjsoncpp-dev uuid-dev zlib1g-dev libssl-dev libc-ares-dev libbrotli-dev \
       libsqlite3-dev libyaml-cpp-dev nlohmann-json3-dev libargon2-dev \
       libsystemd-dev libspdlog-dev libgtest-dev clang-format cppcheck \
+      protobuf-compiler protobuf-compiler-grpc libprotobuf-dev libgrpc++-dev \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch ${DROGON_VERSION} --recurse-submodules --shallow-submodules \
       https://github.com/drogonframework/drogon.git /tmp/drogon \
@@ -29,6 +30,7 @@ FROM build-env AS build
 WORKDIR /src
 COPY CMakeLists.txt ./
 COPY engine ./engine
+COPY istate ./istate
 COPY daemon ./daemon
 # Embedded as the fallback board manifests at configure time.
 COPY board-manifests ./board-manifests
@@ -42,6 +44,7 @@ RUN apt-get update \
       ca-certificates tzdata curl \
       libspdlog1.15 libfmt10 libsqlite3-0 libyaml-cpp0.8 libargon2-1 libsystemd0 \
       libssl3t64 libc-ares2 libjsoncpp26 libuuid1 libbrotli1 zlib1g \
+      libgrpc++1.51t64 libprotobuf32t64 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --no-create-home --uid 1001 webconfig
 

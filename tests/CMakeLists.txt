@@ -11,6 +11,9 @@ endfunction()
 file(GLOB ENGINE_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp)
 webconfig_test(engine_tests webconfig_engine ${ENGINE_TESTS})
 
+webconfig_test(istate_tests webconfig_istate istate/client_test.cpp)
+target_link_libraries(istate_tests PRIVATE webconfig_engine OpenSSL::Crypto)
+
 if(TARGET webconfig_app)
   file(GLOB DAEMON_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/daemon/*.cpp)
   if(DAEMON_TESTS)

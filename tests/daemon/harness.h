@@ -6,6 +6,7 @@
 
 #include "api/api.h"
 #include "app.h"
+#include "fake_istate.h"
 #include "support.h"
 #include "wc/crypto.h"
 
@@ -69,6 +70,7 @@ public:
         state->engine =
             std::make_unique<wcd::Engine>(wc::ConfigStore(root, state->schema), root,
                                           state->manifest.peripherals, state->manifest.wifi_radio);
+        state->istate = std::make_unique<wc::IstateClient>(istate.socket());
         if (systemd) state->systemd = std::move(systemd);
         put(dir / "static/index.html", "<html>index</html>");
         put(data("setup-code"), std::string(kSetupCode) + "\n");
@@ -122,6 +124,7 @@ public:
     std::string audit(const Client& who) { return send("GET", "/api/v1/logs/audit", who).body; }
 
     TempDir dir;
+    FakeIstate istate;  // stop() it to test an absent device service
     std::unique_ptr<wcd::App> app;
 };
 

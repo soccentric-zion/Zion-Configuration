@@ -13,6 +13,7 @@
 #include "wc/alert.h"
 #include "wc/applier.h"
 #include "wc/audit.h"
+#include "wc/istate.h"
 #include "wc/manifest.h"
 #include "wc/schema.h"
 #include "wc/store.h"
@@ -103,6 +104,7 @@ struct AppState {
     wc::AlertEngine alert_engine;  // used only by the alert timer
     std::unique_ptr<wc::UpdateBackend> update_backend;
     std::unique_ptr<Systemd> systemd;
+    std::unique_ptr<wc::IstateClient> istate;  // the device service; connects on use
     wc::fs::path users_path;
     std::unique_ptr<SetupCode> setup_code;
     LoginThrottle login_throttle;
