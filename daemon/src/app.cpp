@@ -186,11 +186,6 @@ struct Authenticated {
     Session session;
 };
 
-std::string session_cookie(const Request& req) {
-    const auto it = req.cookies.find("id");
-    return it == req.cookies.end() ? std::string() : it->second;
-}
-
 // Session check with the configured idle timeout; refreshes last_seen.
 Authenticated authenticate(AppState& app, const Request& req) {
     const std::string id = session_cookie(req);
@@ -221,11 +216,11 @@ std::string cookie_header(const std::string& id) {
     return "id=" + id + "; HttpOnly; SameSite=Lax; Secure; Path=/";
 }
 
-Response signed_in(AppState& app, const Request& req, const std::string& username,
-                   const std::string& role) {
+Response signed_in(AppState& app, const Request& req, const std::string& id,
+                   const std::string& username, const std::string& role) {
     app.sessions.erase(session_cookie(req));  // never reuse a pre-login id
     Response res = json_response({{"username", username}, {"role", role}});
-    res.headers["set-cookie"] = cookie_header(app.sessions.create(username, role));
+    res.headers["set-cookie"] = cookie_header(id);
     return res;
 }
 
@@ -249,7 +244,22 @@ Response login(Ctx& c) {
         throw ApiError::unauthorized();
     }
     c.app.login_throttle.record_success(f[0]);
-    return signed_in(c.app, c.req, f[0], wc::role_name(role));
+    const std::string id = c.app.sessions.create(f[0], wc::role_name(role));
+    // The account may have changed since it was read: the wait above is long.
+    // A change after this second look ends the new session itself.
+    try {
+        const auto now = c.app.load_users();
+        const auto* before = users.find(f[0]);
+        const auto* user = now.find(f[0]);
+        if (!user || user->role != role || user->password_hash != before->password_hash) {
+            c.app.sessions.erase(id);
+            throw ApiError::unauthorized();
+        }
+    } catch (const wc::UserError&) {
+        c.app.sessions.erase(id);
+        throw ApiError::internal();
+    }
+    return signed_in(c.app, c.req, id, f[0], wc::role_name(role));
 }
 
 Response logout(Ctx& c) {
@@ -310,11 +320,12 @@ Response first_boot(Ctx& c) {
     c.app.setup_code->retire();
     c.user = f[0];
     c.audit("auth.first-boot");
-    return signed_in(c.app, c.req, f[0], wc::role_name(wc::Role::Admin));
+    const std::string role = wc::role_name(wc::Role::Admin);
+    return signed_in(c.app, c.req, c.app.sessions.create(f[0], role), f[0], role);
 }
 
 Response events(Ctx& c) {
-    return event_stream(c.app, [root = c.root()](const SendEvent& send) {
+    return event_stream(c, [root = c.root()](const SendEvent& send) {
         do std::this_thread::sleep_for(std::chrono::seconds(2));
         while (send(vitals_event(root)));
     });
@@ -521,6 +532,13 @@ void Sessions::erase(const std::string& id) {
     sessions_.erase(id);
 }
 
+void Sessions::erase_user(const std::string& username, const std::string& keep) {
+    const std::lock_guard lock(mu_);
+    for (auto it = sessions_.begin(); it != sessions_.end();)
+        it = it->second.username == username && it->first != keep ? sessions_.erase(it)
+                                                                  : std::next(it);
+}
+
 std::optional<std::uint64_t> LoginThrottle::begin_attempt(const std::string& username) {
     std::lock_guard lock(mu_);
     if (!attempts_.count(username) && attempts_.size() >= kMaxTrackedUsernames) {
@@ -723,13 +741,21 @@ void App::alert_tick(std::uint64_t now) {
     }
 }
 
-Response event_stream(const AppState& app, std::function<void(const SendEvent&)> run) {
-    if (app.sse_connections.load() >= kMaxSseConnections)
+std::string session_cookie(const Request& req) {
+    const auto it = req.cookies.find("id");
+    return it == req.cookies.end() ? std::string() : it->second;
+}
+
+Response event_stream(const Ctx& c, std::function<void(const SendEvent&)> run) {
+    if (c.app.sse_connections.load() >= kMaxSseConnections)
         throw ApiError::not_ready("too many active event streams; try again shortly");
     Response res;
     res.content_type = "text/event-stream";
     res.headers["cache-control"] = "no-cache";
-    res.stream = std::move(run);
+    res.stream = [&sessions = c.app.sessions, id = session_cookie(c.req),
+                  run = std::move(run)](const SendEvent& send) {
+        run([&](const std::string& chunk) { return sessions.get(id) && send(chunk); });
+    };
     return res;
 }
 

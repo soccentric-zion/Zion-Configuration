@@ -88,7 +88,7 @@ Response sources(Ctx& c) { return json_response(relay_json(c, kDaemon, "sources"
 // New lines as they are written, until the browser leaves.
 Response follow(Ctx& c) {
     const std::string source = c.query("source");
-    return event_stream(c.app, [&istate = *c.app.istate, source](const SendEvent& send) {
+    return event_stream(c, [&istate = *c.app.istate, source](const SendEvent& send) {
         int idle = 0;
         const auto on_line = [&](const instr::logmanager::TailLine& l) {
             // istate sends every source; the filter is here.

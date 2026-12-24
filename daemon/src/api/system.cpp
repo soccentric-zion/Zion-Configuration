@@ -279,6 +279,7 @@ Response delete_user(Ctx& c) {
         throw ApiError::conflict(e.what());
     }
     save(c, store);
+    c.app.sessions.erase_user(c.params[0]);
     c.audit("users.delete", c.params[0]);
     return json_response({{"deleted", c.params[0]}});
 }
@@ -294,6 +295,7 @@ Response set_role(Ctx& c) {
         throw ApiError::conflict(e.what());
     }
     save(c, store);
+    c.app.sessions.erase_user(c.params[0]);
     c.audit("users.set_role", c.params[0]);
     return json_response({{"user", c.params[0]}, {"role", name}});
 }
@@ -305,6 +307,7 @@ Response change_password(Ctx& c) {
     auto store = users(c);
     store.set_password(c.params[0], password);
     save(c, store);
+    c.app.sessions.erase_user(c.params[0], session_cookie(c.req));
     c.audit("users.change_password", c.params[0]);
     return json_response({{"ok", true}});
 }

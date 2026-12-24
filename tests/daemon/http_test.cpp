@@ -391,6 +391,88 @@ TEST(Apps, SecretFieldNeverInBackupOrDiagnostics) {
     EXPECT_FALSE(has(diag.body, secret));
 }
 
+TEST(Sessions, EndWhenTheAccountChanges) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const Client admin_elsewhere = h.login("admin");
+    add_user(h, admin, "tech", "operator");
+    add_user(h, admin, "other", "viewer");
+    const Client other = h.login("other");
+    const std::string tech_url = "/api/v1/system/users/tech";
+    const auto status = [&](const Client& who) {
+        return h.send("GET", "/api/v1/system", who).status;
+    };
+
+    Client a = h.login("tech");
+    Client b = h.login("tech");
+    ASSERT_EQ(status(a), 200);
+    EXPECT_EQ(h.send("PUT", tech_url + "/role", admin, Json{{"role", "viewer"}}).status, 200);
+    EXPECT_EQ(status(a), 401);
+    EXPECT_EQ(status(b), 401);
+
+    a = h.login("tech");
+    ASSERT_EQ(status(a), 200);
+    const Json same = {{"password", "password1"}};
+    EXPECT_EQ(h.send("PUT", tech_url + "/password", admin, same).status, 200);
+    EXPECT_EQ(status(a), 401);
+
+    a = h.login("tech");
+    ASSERT_EQ(status(a), 200);
+    EXPECT_EQ(h.send("DELETE", tech_url, admin).status, 200);
+    EXPECT_EQ(status(a), 401);
+    EXPECT_TRUE(h.send("GET", "/api/v1/auth/whoami", a).json()["username"].is_null());
+
+    // One's own password: this session goes on, the others end.
+    EXPECT_EQ(status(admin_elsewhere), 200);
+    EXPECT_EQ(h.send("PUT", "/api/v1/system/users/admin/password", admin, same).status, 200);
+    EXPECT_EQ(status(admin), 200);
+    EXPECT_EQ(status(admin_elsewhere), 401);
+
+    // A refused change ends nothing, and nobody else is signed out.
+    EXPECT_EQ(h.send("DELETE", "/api/v1/system/users/admin", admin).status, 409);
+    EXPECT_EQ(status(admin), 200);
+    EXPECT_EQ(status(other), 200);
+}
+
+TEST(Sessions, OpenEventStreamEndsWithTheSession) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    add_user(h, admin, "tech", "operator");
+    const Client tech = h.login("tech");
+    wcd::Request req;
+    req.path = "/api/v1/events";
+    req.cookies["id"] = tech.cookie.substr(3);
+    const auto res = h.app->handle(req);
+    ASSERT_TRUE(res.stream);
+    int events = 0;
+    res.stream([&](const std::string&) {
+        if (++events == 1) {
+            EXPECT_EQ(h.send("DELETE", "/api/v1/system/users/tech", admin).status, 200);
+        }
+        return events < 3;  // ends the test if the stream does not end itself
+    });
+    EXPECT_EQ(events, 1);
+}
+
+TEST(Sessions, LoginUnderWayDoesNotOutliveTheAccount) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    add_user(h, admin, "tech", "operator");
+    const auto login = [&](const char* password) {
+        return h.send("POST", "/api/v1/auth/login", {},
+                      Json{{"username", "tech"}, {"password", password}});
+    };
+    // Failures lengthen the wait of the next login, which has read the account.
+    for (int i = 0; i < 3; ++i) EXPECT_EQ(login("wrong").status, 401);
+    test::Reply late;
+    std::thread waiting([&] { late = login("password1"); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(h.send("DELETE", "/api/v1/system/users/tech", admin).status, 200);
+    waiting.join();
+    EXPECT_EQ(late.status, 401) << late.body;
+    EXPECT_TRUE(late.cookie.empty());
+}
+
 TEST(System, LastAdminAndGroups) {
     Harness h;
     const Client admin = h.boot_admin();

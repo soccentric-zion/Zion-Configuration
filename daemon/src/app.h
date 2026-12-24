@@ -38,6 +38,8 @@ public:
     std::optional<Session> get(const std::string& id) const;
     void set_last_seen(const std::string& id, std::uint64_t now);
     void erase(const std::string& id);
+    // Ends every session of the user, except `keep`.
+    void erase_user(const std::string& username, const std::string& keep = {});
     void clear();
 
 private:
@@ -71,6 +73,8 @@ struct Engine {
         return store.update(f).config;
     }
 };
+
+struct Ctx;  // api/api.h
 
 struct AppState {
     std::unique_ptr<Engine> engine;
@@ -129,7 +133,9 @@ std::string https_redirect_location(const std::string& host_header,
                                     const std::string& local_ip);
 // Journal lines and the cursor to resume from.
 // A stream response, or 503 when too many are open.
-Response event_stream(const AppState& app, std::function<void(const SendEvent&)> run);
+// It ends with the session it was opened in.
+Response event_stream(const Ctx& c, std::function<void(const SendEvent&)> run);
+std::string session_cookie(const Request& req);
 std::string vitals_event(const wc::Sysroot& root);
 
 }  // namespace wcd
