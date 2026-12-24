@@ -50,6 +50,29 @@ Json load_config(const Ctx& c) {
     return doc;
 }
 
+// The live stream has severities, not levels; ERROR is sent as minor or major.
+const char* level_name(instr::common::Severity s) {
+    switch (s) {
+        case instr::common::SEV_CRITICAL:
+            return "CRITICAL";
+        case instr::common::SEV_MAJOR:
+        case instr::common::SEV_MINOR:
+            return "ERROR";
+        case instr::common::SEV_WARNING:
+            return "WARNING";
+        default:
+            return "INFO";
+    }
+}
+
+// The `level` of the query, INFO when absent.
+std::string wanted_level(const Ctx& c) {
+    std::string level = c.query("level");
+    if (level.empty()) level = "INFO";
+    if (level_index(level) == std::size(kLevels)) throw ApiError::bad_request("unknown level");
+    return level;
+}
+
 }  // namespace
 
 Json tail(const Ctx& c, const std::string& source, const std::string& min_level,
@@ -77,32 +100,30 @@ Response read(Ctx& c) {
             throw Rejection(400, "Failed to deserialize query string: limit");
         limit = std::min<std::size_t>(std::stoul(s), kMaxLines);
     }
-    std::string level = c.query("level");
-    if (level.empty()) level = "INFO";
-    if (level_index(level) == std::size(kLevels)) throw ApiError::bad_request("unknown level");
-    return json_response({{"lines", tail(c, c.query("source"), level, limit)}});
+    return json_response({{"lines", tail(c, c.query("source"), wanted_level(c), limit)}});
 }
 
 Response sources(Ctx& c) { return json_response(relay_json(c, kDaemon, "sources")); }
 
 // New lines as they are written, until the browser leaves.
 Response follow(Ctx& c) {
-    const std::string source = c.query("source");
-    return event_stream(c, [&istate = *c.app.istate, source](const SendEvent& send) {
+    instr::istate::TailSpec spec;
+    if (const std::string source = c.query("source"); !source.empty()) spec.add_sources(source);
+    spec.set_min_level(wanted_level(c));
+    return event_stream(c, [&istate = *c.app.istate, spec](const SendEvent& send) {
         int idle = 0;
         const auto on_line = [&](const instr::logmanager::TailLine& l) {
-            // istate sends every source; the filter is here.
-            if (!source.empty() && l.source() != source) return true;
-            // The stream carries no level.
-            return send("event: line\ndata: " +
-                        dump(line_json(l.source(), "", l.message(), l.ts().mono_ns())) + "\n\n");
+            return send(
+                "event: line\ndata: " +
+                dump(line_json(l.source(), level_name(l.level()), l.message(), l.ts().mono_ns())) +
+                "\n\n");
         };
         const auto on_idle = [&] {
             if (++idle % kIdlePerKeepAlive != 0) return true;
             return send(": keep-alive\n\n");
         };
         try {
-            istate.stream_logs({}, kFollowTime, on_line, on_idle);
+            istate.stream_logs(spec, kFollowTime, on_line, on_idle);
         } catch (const wc::IstateError& e) {
             send("event: failure\ndata: " + dump(Json(e.what())) + "\n\n");
         }

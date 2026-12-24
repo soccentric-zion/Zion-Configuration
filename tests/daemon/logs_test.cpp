@@ -55,16 +55,15 @@ TEST(Logs, TailIsFilteredAndLimited) {
 TEST(Logs, FollowSendsLinesUntilTheBrowserLeaves) {
     Harness h;
     const Client admin = h.boot_admin();
-    for (const char* source : {"journal-system", "app"}) {
-        instr::logmanager::TailLine l;
-        l.set_source(source);
-        l.set_message(std::string("from ") + source);
-        h.istate.logs.push_back(l);
-    }
+    instr::logmanager::TailLine l;
+    l.set_source("app");
+    l.set_message("from app");
+    l.set_level(instr::common::SEV_MAJOR);
+    h.istate.logs = {l};
     h.istate.hold_logs = true;
     wcd::Request req;
     req.path = "/api/v1/logs/follow";
-    req.query = "source=app";
+    req.query = "source=app&level=WARNING";
     EXPECT_EQ(h.app->handle(req).status, 401);
     req.cookies["id"] = admin.cookie.substr(3);
     const auto res = h.app->handle(req);
@@ -76,6 +75,13 @@ TEST(Logs, FollowSendsLinesUntilTheBrowserLeaves) {
     });
     ASSERT_EQ(sent.size(), 1u);
     EXPECT_TRUE(has(sent[0], "event: line") && has(sent[0], "from app")) << sent[0];
+    EXPECT_TRUE(has(sent[0], "\"ERROR\"")) << sent[0];
+    ASSERT_EQ(h.istate.tails.size(), 1u);
+    ASSERT_EQ(h.istate.tails[0].sources_size(), 1);
+    EXPECT_EQ(h.istate.tails[0].sources(0), "app");
+    EXPECT_EQ(h.istate.tails[0].min_level(), "WARNING");
+    req.query = "level=LOUD";
+    EXPECT_EQ(h.app->handle(req).status, 400);
     h.istate.stop();
     sent.clear();
     res.stream([&](const std::string& chunk) {

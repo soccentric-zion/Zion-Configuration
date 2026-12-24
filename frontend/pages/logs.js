@@ -35,7 +35,7 @@ function ViewerCard(api, store, sources) {
   function stop() { if (stream) { stream.close(); stream = null; } }
   function start() {
     stop();
-    stream = api.eventSource(`/api/v1/logs/follow?${new URLSearchParams({ source: source.get() })}`);
+    stream = api.eventSource(`/api/v1/logs/follow?${new URLSearchParams({ source: source.get(), level: level.get() })}`);
     stream.addEventListener('line', (event) => show([...lines, lineText(JSON.parse(event.data))]));
     stream.addEventListener('failure', (event) => {
       stop();
@@ -44,7 +44,7 @@ function ViewerCard(api, store, sources) {
     });
   }
   const follow = Toggle({ label: 'Follow new lines', checked: false, onChange: on => (on ? start() : stop()) });
-  source.input.addEventListener('change', () => { if (stream) start(); load().catch(e => store.toast(e.message, 'error')); });
+  for (const field of [source, level]) field.input.addEventListener('change', () => { if (stream) start(); load().catch(e => store.toast(e.message, 'error')); });
   store.registerCleanup(stop);
   load().catch((e) => { pre.textContent = e.message; });
 
@@ -55,7 +55,7 @@ function ViewerCard(api, store, sources) {
       ActionRow('Load', 'Show the newest lines with these filters.', Button({ onClick: load }, 'Load')),
       ActionRow('Download', 'Save the lines shown above as a text file.', Button({ variant: 'outline', onClick: () => downloadText(`${source.get()}.log`, lines.join('\n')) }, 'Download'))),
   }, el('div', { class: 'form-grid', 'data-no-dirty': '' }, source.wrap, level.wrap, limit.wrap),
-    el('div', { 'data-no-dirty': '' }, follow.wrap, el('p', { class: 'field-help' }, 'New lines come without their severity, so the severity filter does not apply to them.')), pre);
+    el('div', { 'data-no-dirty': '' }, follow.wrap), pre);
 }
 
 function RetentionCard(api, store, config) {
