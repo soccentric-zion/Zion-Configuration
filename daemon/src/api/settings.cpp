@@ -36,9 +36,7 @@ Response pending(Ctx& c) {
 // What the device made of the settings: result of the last apply, public keys
 // of the tunnels, SSH state. Only known keys are passed on.
 Response status(Ctx& c) {
-    const auto reply = c.app.istate->relay("networkd", "status");
-    if (!reply.ok()) throw wc::IstateError(wc::IstateError::Kind::Unavailable, reply.message());
-    const Json all = wc::parse_json(reply.json_payload());
+    const Json all = relay_json(c, "networkd", "status");
     Json out = Json::object();
     for (const char* key : {"applied", "wireguard", "ssh"})
         if (all.contains(key)) out[key] = all[key];

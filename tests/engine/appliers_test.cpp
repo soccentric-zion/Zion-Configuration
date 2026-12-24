@@ -128,64 +128,6 @@ TEST(Gpio, NoUnitForInputsOrDisabled) {
     EXPECT_FALSE(wc::fs::exists(dir / "webconfig-gpio-led0.service"));
 }
 
-// ---- journald
-namespace {
-Config syslog_config(const std::string& host, std::uint16_t port, const std::string& protocol,
-                     bool enabled) {
-    Config c;
-    c.logs.remote_syslog = wc::RemoteSyslog{enabled, host, port, protocol};
-    return c;
-}
-}  // namespace
-
-TEST(Journald, Render) {
-    const auto r = wc::render_journald(Config{});
-    EXPECT_TRUE(has(r, "Storage=volatile"));
-    EXPECT_FALSE(has(r, "SystemMaxUse"));
-    Config c;
-    c.logs.storage = "persistent";
-    c.logs.max_size_bytes = 128 * 1024 * 1024;
-    c.logs.retention_days = 30;
-    const auto p = wc::render_journald(c);
-    for (const char* s : {"Storage=persistent", "SystemMaxUse=134217728",
-                          "SystemMaxFileSize=134217728", "MaxRetentionSec=30d"})
-        EXPECT_TRUE(has(p, s)) << s;
-}
-TEST(Journald, Validation) {
-    const wc::JournaldApplier a;
-    Config c;
-    c.logs.storage = "ramdisk";
-    EXPECT_FALSE(valid(a, c));
-    EXPECT_FALSE(valid(a, syslog_config("logs.example", 514, "icmp", true)));
-    EXPECT_FALSE(valid(a, syslog_config("logs; rm -rf /", 514, "tcp", true)));
-    EXPECT_FALSE(valid(a, syslog_config("-e", 514, "tcp", true)));
-}
-TEST(Journald, Forwarder) {
-    const auto tcp =
-        wc::render_syslog_forwarder(syslog_config("logs.example.com", 514, "tcp", true));
-    ASSERT_TRUE(tcp);
-    EXPECT_TRUE(has(*tcp, "nc logs.example.com 514"));
-    EXPECT_FALSE(has(*tcp, "nc -u"));
-    const auto udp = wc::render_syslog_forwarder(syslog_config("10.0.0.5", 601, "udp", true));
-    ASSERT_TRUE(udp);
-    EXPECT_TRUE(has(*udp, "nc -u 10.0.0.5 601"));
-    EXPECT_FALSE(wc::render_syslog_forwarder(syslog_config("logs.example", 514, "tcp", false)));
-    EXPECT_FALSE(wc::render_syslog_forwarder(Config{}));
-}
-TEST(Journald, ApplyRemovesAndRestoresForwarder) {
-    TempDir d;
-    const wc::JournaldApplier a;
-    const auto unit = d / "etc/systemd/system/webconfig-syslog-forward.service";
-    auto c = syslog_config("logs.example", 514, "tcp", true);
-    a.apply(d.sysroot(), c);
-    EXPECT_TRUE(has(slurp(unit), "nc logs.example 514"));
-    c.logs.remote_syslog->enabled = false;
-    a.apply(d.sysroot(), c);
-    EXPECT_FALSE(wc::fs::exists(unit));
-    a.rollback(d.sysroot());
-    EXPECT_TRUE(wc::fs::exists(unit));
-}
-
 // ---- serial
 namespace {
 wc::SerialPort port(const std::string& device, std::uint32_t baud, const std::string& owner,

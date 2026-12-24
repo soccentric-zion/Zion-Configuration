@@ -7,7 +7,6 @@ std::vector<std::unique_ptr<Applier>> all_appliers(const std::vector<Peripheral>
     v.push_back(std::make_unique<CanApplier>());
     v.push_back(std::make_unique<SerialApplier>());
     v.push_back(std::make_unique<GpioApplier>(peripherals));
-    v.push_back(std::make_unique<JournaldApplier>());
     return v;
 }
 

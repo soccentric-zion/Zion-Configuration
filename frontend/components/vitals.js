@@ -57,7 +57,6 @@ export function readVitals(v) {
     hottestZone: temps.length ? (v.temperatures.find(t => t.temp_millideg_c / 1000 === Math.max(...temps)) || {}).zone : null,
     throttled: (v.temperatures || []).some(t => t.throttled),
     uptime: v.uptime_secs || null,
-    bootCount: v.boot_count != null ? v.boot_count : null,
     bootReason: v.last_boot_reason || null,
   };
 }

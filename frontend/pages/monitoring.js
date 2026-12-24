@@ -41,7 +41,7 @@ export async function render(api, store) {
     disk.set(r.diskPct == null ? null : `${r.diskPct.toFixed(0)}%`, r.diskPct);
     swap.set(r.swapPct == null ? null : `${r.swapPct.toFixed(0)}%`, r.swapPct, r.swapPct == null ? 'No swap configured' : '');
     temp.set(r.hottest == null ? null : `${r.hottest.toFixed(0)} °C`, r.hottest, r.throttled ? 'Throttling' : (r.hottestZone || ''));
-    up.set(fmtUptime(r.uptime), null, [r.bootCount != null ? `Boot ${r.bootCount}` : '', r.bootReason ? `last: ${r.bootReason}` : ''].filter(Boolean).join(', '));
+    up.set(fmtUptime(r.uptime), null, r.bootReason ? `last: ${r.bootReason}` : '');
     for (const n of v.net || []) {
       const t = ensureNetTiles(n.iface);
       t.rx.set(fmtBytes(n.rx_bytes), n.rx_bytes / 1024);

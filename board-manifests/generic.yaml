@@ -44,11 +44,6 @@ config_defaults:
       enabled: false
       publish_interval_secs: 60
       include_diagnostics: false
-  logs:
-    storage: volatile
-    max_size_bytes: 104857600
-    retention_days: 30
-    remote_syslog: null
   alerts:
     enabled: false
     rules: []

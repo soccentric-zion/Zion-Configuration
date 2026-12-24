@@ -296,20 +296,31 @@ Response diagnostics(Ctx& c) {
     } catch (const std::exception&) {
         // reported as empty
     }
-    const auto output = [&](const std::string& cmd, const std::vector<std::string>& args) {
-        if (!c.root().is_real_root()) return std::string();
+    // Each part of the device that does not answer is named, not left out.
+    const auto part = [&](auto&& read_part) -> Json {
         try {
-            return wc::run_cmd(cmd, args);
-        } catch (const wc::ApplyError&) {
-            return std::string();
+            return read_part();
+        } catch (const std::exception& e) {
+            return {{"error", e.what()}};
         }
     };
+    const Json device_logs = part([&] {
+        Json out = Json::object();
+        for (const auto& s : relay_json(c, "logmanager", "sources")) {
+            const std::string name = s.value("name", "");
+            out[name] = part([&] { return logs::tail(c, name, "INFO", 500); });
+        }
+        return out;
+    });
+    const Json device = part([&] { return system_::info(c).json(); });
+    const Json services = part([&] { return services::list(c).json(); });
     return json_response(
         {{"config", Json(cfg)},
          {"update", status_json(c)},
          {"audit", wc::encode(audit)},
-         {"dmesg", output("dmesg", {"--ctime"})},
-         {"journal", output("journalctl", {"-n", "200", "--no-pager", "--no-hostname"})},
+         {"logs", device_logs},
+         {"device", device},
+         {"services", services},
          {"network", network::enumerate_live(c.root())},
          {"alert_history", wc::encode(history)},
          {"versions", {{"platform", c.app.manifest.platform}, {"model", c.app.manifest.model}}}});

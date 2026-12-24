@@ -176,7 +176,6 @@ TEST(Monitoring, ReadsVitals) {
     EXPECT_TRUE(v.mounts[2].physical);
     EXPECT_EQ(v.swap_total_bytes, 1024u * 1024);
     EXPECT_EQ(v.swap_free_bytes, 768u * 1024);
-    EXPECT_FALSE(v.boot_count);
     EXPECT_FALSE(v.last_boot_reason);
     test::put(d.sysroot().webconfig_dir() / "last-boot-reason", "watchdog\n");
     EXPECT_EQ(wc::read_vitals(d.sysroot()).last_boot_reason, "watchdog");

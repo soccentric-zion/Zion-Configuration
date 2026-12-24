@@ -107,12 +107,13 @@ export async function render(api, store) {
         live.className = `badge badge-${tone}`;
     }
 
+    const bootCount = info && info.device && info.device.boot_count;
     function update(snapshot) {
         const r = readVitals(snapshot);
         cpu.set(r.load == null ? null : r.load.toFixed(2));
         memory.set(r.memPct == null ? null : `${r.memPct.toFixed(0)}%`, null, r.memTotalKb ? `of ${fmtBytes(r.memTotalKb * 1024)}` : '');
         temperature.set(r.hottest == null ? null : `${r.hottest.toFixed(0)} °C`, null, r.throttled ? 'Throttling' : (r.hottestZone || ''));
-        uptime.set(fmtUptime(r.uptime), null, r.bootCount != null ? `Boot ${r.bootCount}` : '');
+        uptime.set(fmtUptime(r.uptime), null, bootCount ? `Boot ${bootCount}` : '');
     }
     update(vitals);
 

@@ -65,6 +65,8 @@ private:
 
 // {"change_id", "seconds_left"}, or null.
 wc::Json pending_json(const std::optional<PendingChange>& p);
+// Throws SettingsError if istate refused a change or a part of it.
+void throw_if_refused(const instr::istate::SetConfigReply& reply);
 // Splits "...: [/path] message; [/path] message;" into its parts.
 std::vector<FieldError> parse_field_errors(const std::string& error);
 

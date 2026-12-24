@@ -72,20 +72,6 @@ struct MonitoringConfig {
     TelemetryConfig telemetry;
 };
 
-struct RemoteSyslog {
-    bool enabled = false;
-    std::string host;
-    std::uint16_t port = 0;
-    std::string protocol;
-};
-
-struct LogsConfig {
-    std::string storage;
-    std::uint64_t max_size_bytes = 0;
-    std::uint32_t retention_days = 0;
-    std::optional<RemoteSyslog> remote_syslog;
-};
-
 struct AlertRule {
     std::string id;
     bool enabled = false;
@@ -190,7 +176,6 @@ struct Config {
     ServicesConfig services;
     UpdatesConfig updates;
     MonitoringConfig monitoring;
-    LogsConfig logs;
     AlertsConfig alerts;
     SecurityConfig security;
     IoConfig io;
@@ -212,8 +197,6 @@ WC_JSON(BackupConfig)
 WC_JSON(UpdatesConfig)
 WC_JSON(TelemetryConfig)
 WC_JSON(MonitoringConfig)
-WC_JSON(RemoteSyslog)
-WC_JSON(LogsConfig)
 WC_JSON(AlertRule)
 WC_JSON(AlertsConfig)
 WC_JSON(CertMeta)

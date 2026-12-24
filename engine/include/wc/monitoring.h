@@ -47,7 +47,6 @@ struct Vitals {
     std::vector<TempZone> temperatures;
     std::vector<NetStats> net;
     std::uint64_t uptime_secs = 0;
-    std::optional<std::uint64_t> boot_count;
     std::optional<std::string> last_boot_reason;
     std::vector<CertExpiry> cert_expiries;
 };

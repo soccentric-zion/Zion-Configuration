@@ -193,17 +193,6 @@ std::vector<NetStats> read_net_stats(const Sysroot& root) {
     return out;
 }
 
-std::optional<std::uint64_t> read_boot_count(const Sysroot& root) {
-    if (!root.is_real_root()) return std::nullopt;
-    const auto res = run_process("journalctl", {"--list-boots", "--no-pager"});
-    if (!res.ok()) return std::nullopt;
-    std::uint64_t n = 0;
-    for (const auto& l : lines(res.out))
-        if (!trim(l).empty()) ++n;
-    if (n == 0) return std::nullopt;
-    return n;
-}
-
 std::optional<std::int64_t> parse_iso_date_to_secs(const std::string& text) {
     const std::string s = trim(text);
     if (s.size() < 10 || s[4] != '-' || s[7] != '-') return std::nullopt;
@@ -243,7 +232,6 @@ Vitals read_vitals(const Sysroot& root) {
     v.temperatures = read_thermal(root);
     v.net = read_net_stats(root);
     v.uptime_secs = read_uptime(root);
-    v.boot_count = read_boot_count(root);
     const std::string reason = trim(content(root.webconfig_dir() / "last-boot-reason"));
     if (!reason.empty()) v.last_boot_reason = reason;
     return v;
@@ -298,7 +286,6 @@ void to_json(Json& j, const Vitals& v) {
              {"temperatures", encode(v.temperatures)},
              {"net", encode(v.net)},
              {"uptime_secs", v.uptime_secs},
-             {"boot_count", encode(v.boot_count)},
              {"last_boot_reason", encode(v.last_boot_reason)},
              {"cert_expiries", encode(v.cert_expiries)}};
 }

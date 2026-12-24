@@ -134,7 +134,6 @@ public:
     // One alert evaluation pass.
     void alert_tick(std::uint64_t now_secs);
     // The events sent on one SSE tick, already framed.
-    std::string sse_tick(std::optional<std::string>& cursor);
 
 private:
     Response dispatch(const Request& req);
@@ -153,7 +152,8 @@ std::string https_redirect_location(const std::string& host_header,
                                     const std::string& path_and_query, std::uint16_t tls_port,
                                     const std::string& local_ip);
 // Journal lines and the cursor to resume from.
-std::pair<std::vector<std::string>, std::optional<std::string>> parse_journal_follow(
-    const std::string& out);
+// A stream response, or 503 when too many are open.
+Response event_stream(const AppState& app, std::function<void(const SendEvent&)> run);
+std::string vitals_event(const wc::Sysroot& root);
 
 }  // namespace wcd

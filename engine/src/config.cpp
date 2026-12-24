@@ -128,38 +128,6 @@ void from_json(const Json& j, MonitoringConfig& v) {
     field(j, "telemetry", v.telemetry, d.telemetry);
 }
 
-void to_json(Json& j, const RemoteSyslog& v) {
-    j = Json::object();
-    j["enabled"] = encode(v.enabled);
-    j["host"] = encode(v.host);
-    j["port"] = encode(v.port);
-    j["protocol"] = encode(v.protocol);
-}
-void from_json(const Json& j, RemoteSyslog& v) {
-    expect_object(j);
-    const RemoteSyslog d{};  // value of an absent section
-    field(j, "enabled", v.enabled, d.enabled);
-    required(j, "host", v.host);
-    required(j, "port", v.port);
-    required(j, "protocol", v.protocol);
-}
-
-void to_json(Json& j, const LogsConfig& v) {
-    j = Json::object();
-    j["storage"] = encode(v.storage);
-    j["max_size_bytes"] = encode(v.max_size_bytes);
-    j["retention_days"] = encode(v.retention_days);
-    j["remote_syslog"] = encode(v.remote_syslog);
-}
-void from_json(const Json& j, LogsConfig& v) {
-    expect_object(j);
-    const LogsConfig d{};  // value of an absent section
-    field(j, "storage", v.storage, "volatile");
-    field(j, "max_size_bytes", v.max_size_bytes, 67108864);
-    field(j, "retention_days", v.retention_days, 30);
-    field(j, "remote_syslog", v.remote_syslog, d.remote_syslog);
-}
-
 void to_json(Json& j, const AlertRule& v) {
     j = Json::object();
     j["id"] = encode(v.id);
@@ -381,7 +349,6 @@ void to_json(Json& j, const Config& v) {
     j["services"] = encode(v.services);
     j["updates"] = encode(v.updates);
     j["monitoring"] = encode(v.monitoring);
-    j["logs"] = encode(v.logs);
     j["alerts"] = encode(v.alerts);
     j["security"] = encode(v.security);
     j["io"] = encode(v.io);
@@ -394,7 +361,6 @@ void from_json(const Json& j, Config& v) {
     field(j, "services", v.services, d.services);
     field(j, "updates", v.updates, d.updates);
     field(j, "monitoring", v.monitoring, d.monitoring);
-    field(j, "logs", v.logs, d.logs);
     field(j, "alerts", v.alerts, d.alerts);
     field(j, "security", v.security, d.security);
     field(j, "io", v.io, d.io);
@@ -404,9 +370,9 @@ void from_json(const Json& j, Config& v) {
 
 std::vector<std::string> moved_to_istate(const Json& config) {
     std::vector<std::string> out;
-    for (const char* path :
-         {"/network", "/security/wireguard", "/system/hostname", "/system/hardware_revision",
-          "/system/serial_number", "/system/time", "/system/ssh", "/system/ntp_servers"})
+    for (const char* path : {"/network", "/logs", "/security/wireguard", "/system/hostname",
+                             "/system/hardware_revision", "/system/serial_number", "/system/time",
+                             "/system/ssh", "/system/ntp_servers"})
         if (config.contains(Json::json_pointer(path))) out.push_back(path);
     return out;
 }

@@ -57,7 +57,6 @@ export const NAV = [
   { id: 'alerts', label: 'Alarms', icon: 'alerts', section: 'diagnostics', key: 'a', loader: () => import('./alerts.js') },
   { id: 'faults', label: 'Faults', icon: 'alertTriangle', section: 'diagnostics', key: '2', loader: () => import('./faults.js') },
   { id: 'logs', label: 'Logs', icon: 'logs', section: 'diagnostics', key: 'l', loader: () => import('./logs.js') },
-  { id: 'remote-logs', label: 'Log forwarding', icon: 'logs', section: 'diagnostics', key: '3', loader: () => import('./remote-logs.js'), adminOnly: true },
   { id: 'telemetry', label: 'Telemetry', icon: 'signal', section: 'diagnostics', key: '4', loader: () => import('./telemetry.js') },
 
   { id: 'system', label: 'Identity', icon: 'settings', section: 'system', key: 's', loader: () => import('./system.js') },

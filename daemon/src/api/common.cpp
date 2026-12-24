@@ -135,4 +135,19 @@ std::string Ctx::required_query(const char* key) const {
     return it->second;
 }
 
+Json relay_json(const Ctx& c, const std::string& daemon, const std::string& op, const Json& args) {
+    const auto reply = c.app.istate->relay(daemon, op, dump(args));
+    if (!reply.ok()) {
+        const std::string why = reply.message().empty() ? daemon + " refused" : reply.message();
+        if (reply.code() == "invalid_argument") throw ApiError(400, why);
+        if (reply.code() == "not_found") throw ApiError(404, why);
+        throw ApiError(503, why);
+    }
+    try {
+        return wc::parse_json(reply.json_payload());
+    } catch (const std::exception&) {
+        throw ApiError(502, daemon + " sent an unreadable reply");
+    }
+}
+
 }  // namespace wcd

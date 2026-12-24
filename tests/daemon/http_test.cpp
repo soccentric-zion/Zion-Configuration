@@ -575,7 +575,8 @@ TEST(Updates, Diagnostics) {
     const Client admin = h.boot_admin();
     const auto diag = h.send("GET", "/api/v1/updates/diagnostics", admin);
     ASSERT_EQ(diag.status, 200);
-    for (const char* k : {"journal", "network", "update", "dmesg", "alert_history", "audit"})
+    for (const char* k :
+         {"logs", "device", "services", "network", "update", "alert_history", "audit"})
         EXPECT_TRUE(diag.json().contains(k)) << k;
 }
 
@@ -791,15 +792,6 @@ TEST(Io, MonitoringLogsAndIoHappyPaths) {
                          {"publish_interval_secs", 60},
                          {"include_diagnostics", false}});
     EXPECT_EQ(r.status, 200) << r.body;
-    expect_get_ok(
-        h, admin,
-        {"/api/v1/logs", "/api/v1/logs/sources", "/api/v1/logs/config", "/api/v1/logs/download"});
-    r = h.send("PUT", "/api/v1/logs/config", admin,
-               Json{{"storage", "volatile"},
-                    {"max_size_bytes", 10000000},
-                    {"retention_days", 7},
-                    {"remote_syslog", nullptr}});
-    EXPECT_EQ(r.status, 200) << r.body;
     expect_get_ok(h, admin,
                   {"/api/v1/io", "/api/v1/io/usb", "/api/v1/io/pci", "/api/v1/io/i2c",
                    "/api/v1/io/spi", "/api/v1/io/platform-panel"});
@@ -946,10 +938,9 @@ TEST(Events, RequireAuthEmitVitalsAndCapConnections) {
     req.cookies["id"] = admin.cookie.substr(3);
     auto res = h.app->handle(req);
     EXPECT_EQ(res.status, 200);
-    EXPECT_TRUE(res.event_stream);
+    EXPECT_TRUE(res.stream);
     EXPECT_EQ(res.content_type, "text/event-stream");
-    std::optional<std::string> cursor;
-    EXPECT_TRUE(has(h.app->sse_tick(cursor), "event: vitals"));
+    EXPECT_TRUE(has(wcd::vitals_event(h.app->state().engine->sysroot), "event: vitals"));
     h.app->state().sse_connections = wcd::kMaxSseConnections;
     EXPECT_EQ(h.app->handle(req).status, 503);
     --h.app->state().sse_connections;

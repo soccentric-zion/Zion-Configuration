@@ -32,19 +32,14 @@ Request convert(const HttpRequestPtr& in) {
     return out;
 }
 
-void start_stream(App& app, drogon::ResponseStreamPtr stream) {
-    std::thread([&app, s = std::shared_ptr<drogon::ResponseStream>(std::move(stream))] {
-        std::optional<std::string> cursor;
-        for (;;) {
-            std::this_thread::sleep_for(std::chrono::seconds(2));
-            std::string chunk;
-            try {
-                chunk = app.sse_tick(cursor);
-            } catch (const std::exception& e) {
-                spdlog::warn("event stream: {}", e.what());
-                break;
-            }
-            if (!s->send(chunk)) break;  // client went away
+void start_stream(App& app, std::function<void(const SendEvent&)> run,
+                  drogon::ResponseStreamPtr stream) {
+    std::thread([&app, run = std::move(run),
+                 s = std::shared_ptr<drogon::ResponseStream>(std::move(stream))] {
+        try {
+            run([&s](const std::string& chunk) { return s->send(chunk); });
+        } catch (const std::exception& e) {
+            spdlog::warn("event stream: {}", e.what());
         }
         s->close();
         --app.state().sse_connections;
@@ -53,10 +48,13 @@ void start_stream(App& app, drogon::ResponseStreamPtr stream) {
 
 HttpResponsePtr convert(App& app, const Response& in) {
     HttpResponsePtr out;
-    if (in.event_stream && ++app.state().sse_connections <= kMaxSseConnections) {
+    if (in.stream && ++app.state().sse_connections <= kMaxSseConnections) {
         out = drogon::HttpResponse::newAsyncStreamResponse(
-            [&app](drogon::ResponseStreamPtr s) { start_stream(app, std::move(s)); }, true);
-    } else if (in.event_stream) {
+            [&app, run = in.stream](drogon::ResponseStreamPtr s) {
+                start_stream(app, run, std::move(s));
+            },
+            true);
+    } else if (in.stream) {
         --app.state().sse_connections;
         out = drogon::HttpResponse::newHttpResponse();
         out->setStatusCode(drogon::k503ServiceUnavailable);

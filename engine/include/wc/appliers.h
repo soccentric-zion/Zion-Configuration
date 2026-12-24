@@ -51,16 +51,6 @@ private:
     mutable std::vector<FileBackup> backups_;
 };
 
-class JournaldApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("journald")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::vector<FileBackup> backups_;
-};
-
 #undef WC_APPLIER_OVERRIDES
 
 std::vector<std::unique_ptr<Applier>> all_appliers(const std::vector<Peripheral>& peripherals);
@@ -71,7 +61,5 @@ namespace wc {
 
 std::string render_can_unit(const CanInterface& c);
 std::string render_serial_unit(const SerialPort& s);
-std::optional<std::string> render_syslog_forwarder(const Config& config);
-std::string render_journald(const Config& config);
 
 }  // namespace wc

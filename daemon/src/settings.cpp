@@ -223,6 +223,21 @@ std::optional<PendingChange> Settings::restore(Json patch, const std::string& ac
     return send(patch, actor);
 }
 
+void throw_if_refused(const instr::istate::SetConfigReply& reply) {
+    if (!reply.ok()) {
+        auto fields = parse_field_errors(reply.error());
+        std::string message = reply.error().empty() ? "the settings were refused" : reply.error();
+        if (!fields.empty()) message = "Some settings are not valid";
+        throw SettingsError(400, message, std::move(fields));
+    }
+    if (reply.rejected_paths_size() > 0) {
+        std::vector<FieldError> fields;
+        for (const auto& path : reply.rejected_paths())
+            fields.push_back({path, "is set elsewhere and was not changed"});
+        throw SettingsError(409, "Some settings were not changed", std::move(fields));
+    }
+}
+
 std::optional<PendingChange> Settings::send(const Json& patch, const std::string& actor) {
     std::string body;
     try {
@@ -231,26 +246,15 @@ std::optional<PendingChange> Settings::send(const Json& patch, const std::string
         throw SettingsError(400, "settings must be valid UTF-8");
     }
     const auto reply = istate_.set_config(kDaemon, body, actor);
-    if (!reply.ok()) {
-        auto fields = parse_field_errors(reply.error());
-        std::string message = reply.error().empty() ? "the settings were refused" : reply.error();
-        if (!fields.empty()) message = "Some settings are not valid";
-        throw SettingsError(400, message, std::move(fields));
-    }
     std::optional<PendingChange> change;
-    if (!reply.change_id().empty()) {
+    if (reply.ok() && !reply.change_id().empty()) {
         change =
             PendingChange{reply.change_id(), std::chrono::steady_clock::now() +
                                                  std::chrono::seconds(reply.confirm_within_s())};
         const std::lock_guard lock(mu_);
         pending_ = change;
     }
-    if (reply.rejected_paths_size() > 0) {
-        std::vector<FieldError> fields;
-        for (const auto& path : reply.rejected_paths())
-            fields.push_back({path, "is set elsewhere and was not changed"});
-        throw SettingsError(409, "Some settings were not changed", std::move(fields));
-    }
+    throw_if_refused(reply);
     return change;
 }
 

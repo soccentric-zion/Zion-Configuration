@@ -102,7 +102,7 @@ const std::vector<Route>& routes() {
         {"GET", "/logs/config", a::logs::get_config},
         {"PUT", "/logs/config", a::logs::put_config},
         {"GET", "/logs/audit", a::logs::audit_log},
-        {"GET", "/logs/download", a::logs::download},
+        {"GET", "/logs/follow", a::logs::follow},
         {"GET", "/alerts", a::alerts::get},
         {"PUT", "/alerts", a::alerts::put},
         {"GET", "/alerts/history", a::alerts::history},
@@ -313,13 +313,10 @@ Response first_boot(Ctx& c) {
 }
 
 Response events(Ctx& c) {
-    if (c.app.sse_connections.load() >= kMaxSseConnections)
-        throw ApiError::not_ready("too many active event streams; try again shortly");
-    Response res;
-    res.content_type = "text/event-stream";
-    res.headers["cache-control"] = "no-cache";
-    res.event_stream = true;
-    return res;
+    return event_stream(c.app, [root = c.root()](const SendEvent& send) {
+        do std::this_thread::sleep_for(std::chrono::seconds(2));
+        while (send(vitals_event(root)));
+    });
 }
 
 Response error_response(int status, const std::string& message) {
@@ -784,41 +781,19 @@ void App::alert_tick(std::uint64_t now) {
     }
 }
 
-std::pair<std::vector<std::string>, std::optional<std::string>> parse_journal_follow(
-    const std::string& out) {
-    std::vector<std::string> lines;
-    std::optional<std::string> cursor;
-    const std::string marker = "-- cursor:";
-    for (const auto& raw : split_lines(out)) {
-        const std::string line = wc::trim(raw);
-        if (starts_with(line, marker))
-            cursor = wc::trim(line.substr(marker.size()));
-        else if (!line.empty())
-            lines.push_back(line);
-    }
-    return {lines, cursor};
+Response event_stream(const AppState& app, std::function<void(const SendEvent&)> run) {
+    if (app.sse_connections.load() >= kMaxSseConnections)
+        throw ApiError::not_ready("too many active event streams; try again shortly");
+    Response res;
+    res.content_type = "text/event-stream";
+    res.headers["cache-control"] = "no-cache";
+    res.stream = std::move(run);
+    return res;
 }
 
-std::string App::sse_tick(std::optional<std::string>& cursor) {
-    const wc::Sysroot& root = state_->engine->sysroot;
+std::string vitals_event(const wc::Sysroot& root) {
     const Json vitals = root.is_real_root() ? Json(wc::read_vitals(root)) : Json{{"tick", 0}};
-    std::string out = "event: vitals\ndata: " + dump(vitals) + "\n\n";
-    if (!root.is_real_root()) return out;
-    std::vector<std::string> args = {"--no-pager", "--output=json"};
-    if (cursor) {
-        args.insert(args.end(), {"--after-cursor", *cursor});
-    } else {
-        args.insert(args.end(), {"-n", "50"});
-    }
-    args.push_back("--show-cursor");
-    try {
-        auto [lines, next] = parse_journal_follow(wc::run_cmd("journalctl", args));
-        if (!lines.empty()) out += "event: journal\ndata: " + dump(Json(lines)) + "\n\n";
-        cursor = next;
-    } catch (const wc::ApplyError&) {
-        // keep the cursor and try again next tick
-    }
-    return out;
+    return "event: vitals\ndata: " + dump(vitals) + "\n\n";
 }
 
 }  // namespace wcd

@@ -1,4 +1,4 @@
-// Manifest, schemas, monitoring, logs and alerts.
+// Manifest, schemas, monitoring and alerts.
 #include <set>
 
 #include "api.h"
@@ -43,82 +43,6 @@ Response put_telemetry(Ctx& c) {
 }
 
 }  // namespace monitoring
-
-namespace logs {
-
-Response read(Ctx& c) {
-    const auto q = parse_query(c.req.query);
-    std::size_t limit = 200;
-    if (const auto it = q.find("limit"); it != q.end()) {
-        const auto& s = it->second;
-        if (s.empty() || s.size() > 18 || s.find_first_not_of("0123456789") != std::string::npos)
-            throw Rejection(400, "Failed to deserialize query string: limit");
-        limit = std::stoull(s);
-    }
-    if (!c.root().is_real_root()) return json_response({{"lines", Json::array()}});
-    std::vector<std::string> args = {"--no-pager", "--output=json"};
-    const auto add = [&](const char* key, const char* flag) {
-        const auto value = c.query(key);
-        if (!value.empty()) args.insert(args.end(), {flag, value});
-    };
-    add("unit", "-u");
-    add("priority", "-p");
-    add("since", "--since");
-    add("until", "--until");
-    args.insert(args.end(), {"-n", std::to_string(limit)});
-    return json_response({{"lines", split_lines(wc::run_cmd("journalctl", args))}});
-}
-
-Response get_config(Ctx& c) { return json_response(Json(c.engine().load().logs)); }
-
-Response sources(Ctx& c) {
-    const bool live = c.root().is_real_root();
-    const auto source = [](const char* id, const char* label, const char* description,
-                           bool available) {
-        return Json{
-            {"id", id}, {"label", label}, {"description", description}, {"available", available}};
-    };
-    return json_response(
-        Json::array({source("system-journal", "System journal",
-                            "Service and system messages collected by systemd-journald.", live),
-                     source("kernel", "Kernel log",
-                            "Kernel messages from the journal and kernel ring buffer.", live),
-                     source("syslog", "Syslog",
-                            "Traditional syslog-compatible messages, when provided by the image.",
-                            wc::fs::exists(c.root().join("/var/log/syslog"))),
-                     source("audit", "WebConfig audit log",
-                            "Administrative actions recorded by WebConfig.", true),
-                     source("webconfigd", "WebConfig daemon",
-                            "Messages emitted by webconfigd.service.", live)}));
-}
-
-Response put_config(Ctx& c) {
-    const auto req = c.body_as<wc::LogsConfig>();
-    c.require_admin("logs.put");
-    const auto cfg = c.engine().update([&](wc::Config& cur) { cur.logs = req; });
-    c.apply_and_audit("journald");
-    return json_response(Json(cfg.logs));
-}
-
-Response audit_log(Ctx& c) {
-    std::vector<wc::AuditEntry> entries;
-    try {
-        entries = c.app.audit->read_all();
-    } catch (const std::exception&) {
-        // reported as empty
-    }
-    return json_response(wc::encode(entries));
-}
-
-Response download(Ctx& c) {
-    const auto unit = c.query("unit");
-    if (!c.root().is_real_root()) return json_response({{"export", ""}, {"unit", unit}});
-    std::vector<std::string> args = {"--no-pager"};
-    if (!unit.empty()) args.insert(args.end(), {"-u", unit});
-    return json_response({{"export", wc::run_cmd("journalctl", args)}, {"unit", unit}});
-}
-
-}  // namespace logs
 
 namespace alerts {
 namespace {

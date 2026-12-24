@@ -48,6 +48,10 @@ struct Ctx {
 
 using Handler = Response (*)(Ctx&);
 
+// Runs an operation of a device service and returns its JSON reply.
+Json relay_json(const Ctx& c, const std::string& daemon, const std::string& op,
+                const Json& args = Json::object());
+
 #define WC_HANDLER(name) Response name(Ctx& c)
 namespace api {
 WC_HANDLER(manifest);
@@ -131,7 +135,9 @@ WC_HANDLER(sources);
 WC_HANDLER(get_config);
 WC_HANDLER(put_config);
 WC_HANDLER(audit_log);
-WC_HANDLER(download);
+WC_HANDLER(follow);
+// The newest `limit` lines of a source, at `min_level` or above.
+Json tail(const Ctx& c, const std::string& source, const std::string& min_level, std::size_t limit);
 }  // namespace logs
 namespace alerts {
 WC_HANDLER(get);

@@ -1,6 +1,7 @@
 // Transport-independent request/response types. The Drogon layer converts to
 // and from these, and tests call App::handle with them directly.
 #pragma once
+#include <functional>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -27,12 +28,16 @@ struct Request {
     }
 };
 
+using SendEvent = std::function<bool(const std::string& chunk)>;
+
 struct Response {
     int status = 200;
     std::string content_type;
     std::string body;
     std::map<std::string, std::string> headers;
-    bool event_stream = false;  // the transport turns this into an SSE stream
+    // Set for a server-sent event stream: the transport runs it on its own
+    // thread. It returns when `send` reports that the browser has left.
+    std::function<void(const SendEvent& send)> stream;
 
     Json json() const { return wc::parse_json(body); }  // for tests
 };

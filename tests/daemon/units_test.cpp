@@ -218,21 +218,6 @@ TEST(Server, RedirectIgnoresUnsafeHostAndPath) {
     EXPECT_EQ(wcd::https_redirect_location("", "/", 8443, "fd00::1"), "https://[fd00::1]:8443/");
 }
 
-TEST(Sse, ParsesJournalFollowOutput) {
-    const auto [lines, cursor] = wcd::parse_journal_follow(
-        "{\"MESSAGE\":\"hello\",\"__CURSOR\":\"s=abc\"}\n"
-        "{\"MESSAGE\":\"world\",\"__CURSOR\":\"s=def\"}\n-- cursor: s=def\n");
-    ASSERT_EQ(lines.size(), 2u);
-    EXPECT_TRUE(has(lines[0], "hello"));
-    EXPECT_EQ(cursor, "s=def");
-    const auto empty = wcd::parse_journal_follow("");
-    EXPECT_TRUE(empty.first.empty());
-    EXPECT_FALSE(empty.second);
-    const auto only = wcd::parse_journal_follow("-- cursor: s=def\n");
-    EXPECT_TRUE(only.first.empty());
-    EXPECT_EQ(only.second, "s=def");
-}
-
 TEST(Tls, SelfSignedOnFirstBootOnly) {
     test::TempDir d;
     wcd::ensure_self_signed(d / "cert.pem", d / "key.pem", "zion-01");
