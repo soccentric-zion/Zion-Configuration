@@ -17,8 +17,9 @@ public:
     bool is_real_root() const { return root_ == fs::path("/"); }
     // `guest` must be absolute; throws std::logic_error otherwise.
     fs::path join(const std::string& guest) const;
-    fs::path data_dir() const;  // honours WEBCONFIG_DATA_DIR
-    fs::path webconfig_dir() const { return data_dir() / "webconfig"; }
+    // Everything the daemon keeps (config.db, certificates): WEBCONFIG_DATA_DIR
+    // itself, or /data/webconfig.
+    fs::path webconfig_dir() const;
     fs::path share_dir() const { return join("/usr/share/webconfig"); }
 
 private:

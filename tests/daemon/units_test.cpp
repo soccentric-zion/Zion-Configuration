@@ -5,6 +5,9 @@
 #include <set>
 #include <thread>
 
+#include <openssl/pem.h>
+#include <openssl/x509v3.h>
+
 #include "harness.h"
 #include "jobs.h"
 #include "tls.h"
@@ -231,6 +234,122 @@ TEST(Tls, SelfSignedOnFirstBootOnly) {
 
     wcd::ensure_self_signed(d / "b.pem", d / "b.key", "");
     EXPECT_THROW(wcd::check_identity(cert, test::slurp(d / "b.key")), wcd::TlsError);
+}
+
+namespace {
+
+struct Pair {
+    test::TempDir dir;
+    wc::fs::path cert = dir / "cert.pem";
+    wc::fs::path key = dir / "key.pem";
+    bool ensure(const wcd::Clock& clock) {
+        return wcd::ensure_self_signed(cert, key, "zion-01", clock);
+    }
+    std::unique_ptr<X509, void (*)(X509*)> x509() const {
+        const std::string pem = test::slurp(cert);
+        BIO* b = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
+        std::unique_ptr<X509, void (*)(X509*)> c(PEM_read_bio_X509(b, nullptr, nullptr, nullptr),
+                                                 X509_free);
+        BIO_free(b);
+        return c;
+    }
+    bool valid_at(std::int64_t t) const {
+        const auto c = x509();
+        std::time_t when = static_cast<std::time_t>(t);
+        return X509_cmp_time(X509_get0_notBefore(c.get()), &when) < 0 &&
+               X509_cmp_time(X509_get0_notAfter(c.get()), &when) > 0;
+    }
+};
+
+constexpr std::int64_t kDay = 24 * 3600;
+constexpr std::int64_t kYear = 365 * kDay;
+
+}  // namespace
+
+TEST(Tls, SelfSignedHasUsualLifetimeNamesAndUsage) {
+    Pair p;
+    ASSERT_TRUE(p.ensure({wcd::build_epoch() + kDay, true}));
+    const auto c = p.x509();
+    int days = 0, seconds = 0;
+    ASSERT_EQ(
+        ASN1_TIME_diff(&days, &seconds, X509_get0_notBefore(c.get()), X509_get0_notAfter(c.get())),
+        1);
+    EXPECT_LE(days, 825);
+    EXPECT_GE(days, 397);
+    for (const char* name : {"zion-01", "zion-01.local", "localhost"})
+        EXPECT_EQ(X509_check_host(c.get(), name, 0, 0, nullptr), 1) << name;
+    EXPECT_EQ(X509_check_ip_asc(c.get(), "127.0.0.1", 0), 1);
+    EXPECT_EQ(X509_check_ip_asc(c.get(), "::1", 0), 1);
+    EXPECT_NE(X509_check_host(c.get(), "evil.example", 0, 0, nullptr), 1);
+    EXPECT_EQ(X509_check_purpose(c.get(), X509_PURPOSE_SSL_SERVER, 0), 1);
+    for (const auto& f : {p.cert, p.key})
+        EXPECT_EQ(wc::fs::status(f).permissions(),
+                  wc::fs::perms::owner_read | wc::fs::perms::owner_write);
+}
+
+TEST(Tls, WrongClockStillGivesAValidCertificate) {
+    const std::int64_t built = wcd::build_epoch();
+    // No RTC battery: the epoch, or a garbage date far ahead.
+    for (const std::int64_t wrong : {std::int64_t{0}, built - 5 * kYear, built + 60 * kYear}) {
+        Pair p;
+        ASSERT_TRUE(p.ensure({wrong, false}));
+        EXPECT_TRUE(p.valid_at(built + 60)) << wrong;
+        EXPECT_TRUE(p.valid_at(built + 2 * kYear)) << wrong;
+        const std::string key = test::slurp(p.key);
+
+        // The clock is set, long after the image was built.
+        const std::int64_t real = built + 3 * kYear;
+        EXPECT_TRUE(p.ensure({real, true}));
+        EXPECT_TRUE(p.valid_at(real));
+        EXPECT_EQ(test::slurp(p.key), key) << "renewal keeps the key";
+        const std::string cert = test::slurp(p.cert);
+
+        // A restart brings the wrong clock back; the good certificate stays.
+        EXPECT_FALSE(p.ensure({0, false}));
+        EXPECT_FALSE(p.ensure({real + kDay, true}));
+        EXPECT_EQ(test::slurp(p.cert), cert);
+    }
+}
+
+TEST(Tls, MadeTooFarAheadIsReplacedOnceTheClockIsSet) {
+    Pair p;
+    const std::int64_t built = wcd::build_epoch();
+    ASSERT_TRUE(p.ensure({built + 5 * kYear, false}));
+    EXPECT_FALSE(p.ensure({built + kDay, false})) << "an unsynchronised clock proves nothing";
+    EXPECT_TRUE(p.ensure({built + kDay, true}));
+    EXPECT_TRUE(p.valid_at(built + kDay));
+}
+
+TEST(Tls, UploadedCertificateIsNeverRenewed) {
+    Pair own, uploaded;
+    ASSERT_TRUE(own.ensure({wcd::build_epoch(), true}));
+    // Any certificate without our organisation counts as uploaded.
+    auto cert = own.x509();
+    X509_NAME* name = X509_NAME_new();
+    X509_set_subject_name(cert.get(), name);
+    X509_NAME_free(name);
+    BIO* b = BIO_new(BIO_s_mem());
+    PEM_write_bio_X509(b, cert.get());
+    char* data = nullptr;
+    const long n = BIO_get_mem_data(b, &data);
+    test::put(uploaded.cert, std::string(data, static_cast<std::size_t>(n)));
+    BIO_free(b);
+    test::put(uploaded.key, test::slurp(own.key));
+    EXPECT_FALSE(uploaded.ensure({wcd::build_epoch() + 20 * kYear, true}));
+}
+
+TEST(Tls, DamagedPairIsReplacedAndInterruptedUploadFinished) {
+    Pair p, next;
+    ASSERT_TRUE(p.ensure({wcd::build_epoch(), true}));
+    test::put(p.key, "");  // power cut
+    EXPECT_TRUE(p.ensure({wcd::build_epoch(), true}));
+    EXPECT_NO_THROW(wcd::check_identity(test::slurp(p.cert), test::slurp(p.key)));
+
+    ASSERT_TRUE(next.ensure({wcd::build_epoch(), true}));
+    test::put(p.key, test::slurp(next.key));
+    test::put(p.dir / "cert.pem.new", test::slurp(next.cert));
+    EXPECT_TRUE(p.ensure({wcd::build_epoch(), true}));
+    EXPECT_EQ(test::slurp(p.cert), test::slurp(next.cert));
 }
 
 TEST(Tls, CsrReturnsPemPair) {

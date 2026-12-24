@@ -377,7 +377,7 @@ Response mcu_firmware(Ctx& c) {
     const auto safe = safe_name(version);
     if (safe.empty()) throw ApiError::bad_request("version must be non-empty and safe");
     const auto path = dir / (safe + ".bin");
-    wc::write_file(path, body);
+    wc::write_private_file(path, body);
 
     bool flashed = false;
     std::string reason;

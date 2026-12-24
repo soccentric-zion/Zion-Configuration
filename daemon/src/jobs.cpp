@@ -19,7 +19,7 @@ wc::fs::path stage_payload(const wc::Sysroot& root, const wc::AlertEvent& event,
         if (!ok) c = '_';
     }
     const auto path = dir / (name + ".json");
-    wc::write_file(path, payload);
+    wc::write_private_file(path, payload);
     return path;
 }
 

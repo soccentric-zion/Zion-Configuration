@@ -83,7 +83,7 @@ make run-mock        # run against a throw-away fake sysroot
 
 `WEBCONFIG_PORT` (8443), `WEBCONFIG_PLAIN_PORT` (8080; 80 on the target,
 which only redirects to HTTPS), `WEBCONFIG_DATA_DIR`
-(`/data`), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
+(`/data/webconfig`; `/pst/webconfig` on the target), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
 `WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read),
 `WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`), `WEBCONFIG_ISTATE_SOCKET`
 (`/run/instrumentation/configuration.sock`).
@@ -97,6 +97,20 @@ five wrong codes there is a 60 s pause, and restarting the daemon does not give
 more tries. The file is deleted once the administrator exists. Without the file
 the daemon refuses to create an administrator. A factory reset that removes the
 users writes a new code.
+
+## Persistent data
+
+Accounts, settings (`config.db`), certificates and keys live in
+`WEBCONFIG_DATA_DIR`, mode 0600.
+
+The self-signed certificate is valid for 824 days and names the host name,
+`<host name>.local`, `localhost` and the addresses the device had when it was
+made. It never starts before the daemon's build time, so a board without an RTC
+battery gets a usable one. It is renewed with the same key 30 days before it
+expires, or when the synchronised clock shows it was made at a wrong time
+(chrony must have `rtcsync` for the kernel to report that). An uploaded
+certificate is never renewed. An address or host name that changes later is not
+added; upload a certificate if browsers must trust the device.
 
 ## Deploying (Yocto)
 

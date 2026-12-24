@@ -9,6 +9,7 @@
 
 #include <thread>
 
+#include "tls.h"
 #include "wc/log.h"
 
 namespace wcd {
@@ -178,6 +179,18 @@ void serve(App& app, const ServerOptions& options) {
                 app.state().engine->tick_confirm();
             } catch (const std::exception& e) {
                 spdlog::error("confirm timer: {}", e.what());
+            }
+        }
+    }).detach();
+    // Certificate renewal, also once the clock turns out to have been wrong.
+    std::thread([options] {
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::minutes(1));
+            try {
+                if (ensure_self_signed(options.cert, options.key, options.hostname))
+                    drogon::app().reloadSSLFiles();
+            } catch (const std::exception& e) {
+                spdlog::error("certificate renewal: {}", e.what());
             }
         }
     }).detach();

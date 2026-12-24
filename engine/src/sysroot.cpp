@@ -12,9 +12,9 @@ fs::path Sysroot::join(const std::string& guest) const {
     return pos == std::string::npos ? root_ : root_ / guest.substr(pos);
 }
 
-fs::path Sysroot::data_dir() const {
-    if (const char* d = std::getenv("WEBCONFIG_DATA_DIR")) return fs::path(d);
-    return join("/data");
+fs::path Sysroot::webconfig_dir() const {
+    if (const char* d = std::getenv("WEBCONFIG_DATA_DIR"); d && *d) return fs::path(d);
+    return join("/data/webconfig");
 }
 
 }  // namespace wc

@@ -28,10 +28,10 @@ bool looks_like_iso_date(const std::string& text) {
 }
 
 // Writes and fsyncs a file readable by the owner only until renamed.
-bool write_synced(const wc::fs::path& path, const std::string& data, mode_t mode) {
-    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
+bool write_synced(const wc::fs::path& path, const std::string& data) {
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0) return false;
-    bool ok = ::fchmod(fd, mode) == 0;
+    bool ok = ::fchmod(fd, 0600) == 0;
     std::size_t done = 0;
     while (ok && done < data.size()) {
         const ssize_t n = ::write(fd, data.data() + done, data.size() - done);
@@ -101,7 +101,7 @@ Response upload_tls_identity(Ctx& c) {
     wc::fs::create_directories(dir, ec);
     const auto cert_tmp = dir / "cert.pem.new";
     const auto key_tmp = dir / "key.pem.new";
-    if (ec || !write_synced(cert_tmp, f[0], 0644) || !write_synced(key_tmp, f[1], 0600))
+    if (ec || !write_synced(cert_tmp, f[0]) || !write_synced(key_tmp, f[1]))
         throw ApiError::internal();
     wc::fs::rename(key_tmp, dir / "key.pem", ec);
     if (!ec) wc::fs::rename(cert_tmp, dir / "cert.pem", ec);
@@ -174,7 +174,7 @@ Response upload_cert(Ctx& c) {
     const auto dir = c.root().webconfig_dir() / "certs";
     try {
         wc::make_dirs(dir);
-        wc::write_file(dir / (meta.id + ".pem"), f[4]);
+        wc::write_private_file(dir / (meta.id + ".pem"), f[4]);
     } catch (const std::system_error&) {
         throw ApiError::internal();
     }

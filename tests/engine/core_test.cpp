@@ -22,6 +22,13 @@ TEST(Sysroot, JoinStripsLeadingSlashForTempRoot) {
 TEST(Sysroot, RealRootResolvesToAbsolutePaths) {
     EXPECT_EQ(wc::Sysroot().join("/etc/hostname"), "/etc/hostname");
 }
+TEST(Sysroot, DataDirIsUsedAsGiven) {
+    unsetenv("WEBCONFIG_DATA_DIR");
+    EXPECT_EQ(wc::Sysroot().webconfig_dir(), "/data/webconfig");
+    setenv("WEBCONFIG_DATA_DIR", "/pst/webconfig", 1);
+    EXPECT_EQ(wc::Sysroot().webconfig_dir(), "/pst/webconfig");
+    unsetenv("WEBCONFIG_DATA_DIR");
+}
 TEST(Sysroot, RelativeGuestPathThrows) {
     EXPECT_THROW(wc::Sysroot("/tmp/fake").join("etc/hostname"), std::logic_error);
 }

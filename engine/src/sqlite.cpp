@@ -1,8 +1,14 @@
 #include "wc/sqlite.h"
 
+#include <fcntl.h>
+#include <unistd.h>
+
 namespace wc::sql {
 
 Connection::Connection(const fs::path& path) {
+    // SQLite would create it world-readable; its journal copies this mode.
+    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd >= 0) ::close(fd);
     sqlite3* raw = nullptr;
     const int rc = sqlite3_open(path.c_str(), &raw);
     db_.reset(raw);

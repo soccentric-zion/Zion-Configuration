@@ -14,6 +14,12 @@ target_include_directories(webconfig_app
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(webconfig_app PUBLIC webconfig_engine webconfig_istate PkgConfig::SYSTEMD OpenSSL::SSL OpenSSL::Crypto)
 
+# The clock of a board without an RTC battery cannot be right if it is earlier
+# than this. CMake honours SOURCE_DATE_EPOCH here, so builds stay reproducible.
+string(TIMESTAMP WEBCONFIG_BUILD_EPOCH "%s" UTC)
+set_source_files_properties(src/tls.cpp PROPERTIES
+  COMPILE_DEFINITIONS WEBCONFIG_BUILD_EPOCH=${WEBCONFIG_BUILD_EPOCH})
+
 add_executable(webconfigd src/main.cpp src/server.cpp)
 target_compile_definitions(webconfigd PRIVATE WEBCONFIG_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(webconfig_app PRIVATE WEBCONFIG_VERSION="${PROJECT_VERSION}")

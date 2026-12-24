@@ -1,6 +1,8 @@
 // webconfigd: the on-device WebConfig daemon. HTTP (here), then the config
 // engine, then the board manifest.
 #include <malloc.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <cstdlib>
 
@@ -25,9 +27,34 @@ std::uint16_t env_port(const char* name, std::uint16_t fallback) {
     return v > 65535 ? fallback : static_cast<std::uint16_t>(v);
 }
 
+std::string own_hostname() {
+    char name[256] = "";
+    if (gethostname(name, sizeof name - 1) != 0) return {};
+    return name;
+}
+
+// Files from before every file was private.
+void make_private(const wc::fs::path& dir) {
+    using wc::fs::perms;
+    std::error_code ec;
+    wc::fs::permissions(dir, perms::owner_all, ec);
+    for (wc::fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end;
+         it.increment(ec)) {
+        std::error_code ignored;
+        if (it->is_symlink(ignored)) continue;
+        const bool sub = it->is_directory(ignored);
+        wc::fs::permissions(
+            it->path(), sub ? perms::owner_all : perms::owner_read | perms::owner_write, ignored);
+        if (ignored)
+            spdlog::warn("cannot make {} private: {}", it->path().string(), ignored.message());
+    }
+}
+
 }  // namespace
 
 int main() {
+    // Accounts, keys and settings: nothing this daemon creates is for others.
+    ::umask(0077);
     // Return large blocks (password hashing, uploads) to the kernel when freed.
     // Left alone, glibc raises this threshold and keeps them resident.
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
@@ -37,6 +64,9 @@ int main() {
     try {
         const std::string root_dir = env_or("WEBCONFIG_SYSROOT", "");
         const wc::Sysroot root = root_dir.empty() ? wc::Sysroot() : wc::Sysroot(root_dir);
+
+        wc::make_dirs(root.webconfig_dir());
+        make_private(root.webconfig_dir());
 
         std::string static_dir = env_or("WEBCONFIG_STATIC_DIR", "");
         if (static_dir.empty())
@@ -51,8 +81,8 @@ int main() {
         options.key = root.webconfig_dir() / "key.pem";
         options.tls_port = env_port("WEBCONFIG_PORT", 8443);
         options.plain_port = env_port("WEBCONFIG_PLAIN_PORT", 8080);
-        wcd::ensure_self_signed(options.cert, options.key,
-                                env_or("WEBCONFIG_HOSTNAME", "webconfig"));
+        options.hostname = env_or("WEBCONFIG_HOSTNAME", own_hostname());
+        wcd::ensure_self_signed(options.cert, options.key, options.hostname);
         wcd::serve(app, options);
         // Background threads still refer to `app`; end the process without
         // running destructors under them. SQLite commits are already durable.
