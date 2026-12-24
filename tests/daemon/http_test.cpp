@@ -111,7 +111,7 @@ TEST(Auth, NothingIsServedOverPlainHttp) {
         EXPECT_EQ(res.headers.count("set-cookie"), 0u) << path;
     }
     EXPECT_EQ(h.send("GET", "/api/v1/system", admin).headers.count("strict-transport-security"),
-              1u);
+              0u);
 }
 
 TEST(FirstBoot, NeedsTheSetupCode) {

@@ -68,7 +68,7 @@ s=https://127.0.0.1:$tls
 curl -sk -D "$root/h" -o /dev/null -H 'content-type: application/json' \
     -d '{"username":"admin","password":"password1","setup_code":"TESTCODE22"}' "$s/api/v1/auth/first-boot"
 grep -qi '^set-cookie: id=.*secure' "$root/h" || fail "first-boot cookie is not Secure"
-grep -qi '^strict-transport-security:' "$root/h" || fail "no HSTS over TLS"
+grep -qi '^strict-transport-security:' "$root/h" && fail "HSTS would send browsers to port 443"
 
 # Everything lives in the data directory, is private, and survives a restart.
 [ -f "$data/config.db" ] || fail "config.db is not in WEBCONFIG_DATA_DIR"

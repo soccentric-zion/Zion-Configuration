@@ -676,18 +676,16 @@ std::optional<Response> App::check_headers(const Request& req, std::size_t conte
     std::size_t limit = kDefaultBodyLimit;
     const Match m = sub ? match_route(req.method, *sub) : Match{};
     if (m.route) limit = m.route->body_limit;
-    std::optional<Response> out;
-    if (content_length > limit) out = text_response(413, "length limit exceeded");
-    if (out) out->headers["strict-transport-security"] = "max-age=31536000";
-    return out;
+    if (content_length > limit) return text_response(413, "length limit exceeded");
+    return std::nullopt;
 }
 
 Response App::handle(const Request& req) {
     // The transport redirects plain HTTP before this; never serve it by mistake.
     if (!req.secure) return error_response(403, "HTTPS is required");
-    Response res = guarded([&] { return dispatch(req); });
-    res.headers["strict-transport-security"] = "max-age=31536000";
-    return res;
+    // No HSTS: browsers would then open http://<device> on port 443, where
+    // nothing listens, instead of following the redirect to this port.
+    return guarded([&] { return dispatch(req); });
 }
 
 Response App::dispatch(const Request& req) {
