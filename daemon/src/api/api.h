@@ -98,6 +98,11 @@ WC_HANDLER(schemas);
 WC_HANDLER(get_app_settings);
 WC_HANDLER(put_app_settings);
 }  // namespace services
+namespace hq {
+WC_HANDLER(link);
+WC_HANDLER(pair);
+WC_HANDLER(unpair);
+}  // namespace hq
 namespace updates {
 WC_HANDLER(slots);
 WC_HANDLER(install);

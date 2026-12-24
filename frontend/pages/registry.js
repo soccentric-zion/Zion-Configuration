@@ -28,6 +28,7 @@ export const NAV = [
   { id: 'wireless', label: 'Wireless', icon: 'wifi', section: 'network', key: 'h', loader: () => import('./wireless.js') },
   { id: 'services', label: 'Services', icon: 'services', section: 'network', key: 'v', loader: () => import('./services.js') },
   { id: 'cloud', label: 'Cloud', icon: 'cloud', section: 'network', key: 'c', loader: () => import('./cloud.js') },
+  { id: 'hq', label: 'HQ', icon: 'signal', section: 'network', key: '5', loader: () => import('./hq.js') },
 
   { id: 'time', label: 'Clock', icon: 'clock', section: 'time', key: 't', loader: () => import('./time.js') },
   { id: 'ntp', label: 'NTP', icon: 'clock', section: 'time', key: '8', loader: () => import('./ntp.js') },

@@ -868,3 +868,100 @@ TEST(Bootstrap, UsesCompiledInManifestOnEmptyRoot) {
     const auto state = wcd::build_state(dir.sysroot());
     EXPECT_EQ(state->manifest.platform, "zion");
 }
+
+TEST(Hq, PairPassesTheRequestToTheDeviceService) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    h.istate.on_pair = [](const instr::istate::PairHqRequest&, instr::istate::PairHqReply& out) {
+        out.set_device_id("dev-1");
+        return grpc::Status::OK;
+    };
+    const std::string ca = identity("private-ca").first;
+    auto r = h.send(
+        "POST", "/api/v1/hq/pair", admin,
+        Json{{"endpoint", " hq.example.com "}, {"pairing_token", " tok-123\n"}, {"ca_pem", ca}});
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["device_id"], "dev-1");
+    ASSERT_EQ(h.istate.pairings.size(), 1u);
+    const auto& sent = h.istate.pairings[0];
+    EXPECT_EQ(sent.endpoint(), "hq.example.com:50051");
+    EXPECT_EQ(sent.pairing_token(), "tok-123");
+    EXPECT_EQ(sent.ca_pem(), ca);
+    EXPECT_EQ(sent.actor(), "admin");
+    EXPECT_TRUE(has(h.audit(admin), "hq.pair"));
+    EXPECT_FALSE(has(h.audit(admin), "tok-123")) << "the token must not be recorded";
+}
+
+TEST(Hq, PairReportsEveryErrorCode) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const Json body = {{"endpoint", "10.0.0.2:443"}, {"pairing_token", "t"}, {"ca_pem", ""}};
+    for (const char* code : {"unreachable", "tls", "token-invalid", "token-expired", "token-used",
+                             "already-paired", "clock", "internal"}) {
+        h.istate.on_pair = [code](const instr::istate::PairHqRequest&,
+                                  instr::istate::PairHqReply& out) {
+            out.set_ok(false);
+            out.set_error_code(code);
+            out.set_error("detail");
+            return grpc::Status::OK;
+        };
+        const auto r = h.send("POST", "/api/v1/hq/pair", admin, body);
+        EXPECT_EQ(r.status, 422);
+        EXPECT_EQ(r.json()["error_code"], code);
+        EXPECT_EQ(r.json()["error"], "detail");
+        // The page explains each of them.
+        EXPECT_TRUE(has(test::slurp(test::repo("frontend/pages/hq.js")),
+                        "    '" + std::string(code) + "': '"))
+            << code;
+    }
+}
+
+TEST(Hq, PairRefusesBadInputBeforeTheDeviceServiceSeesIt) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const auto status = [&](const char* endpoint, const char* token, const char* ca) {
+        return h
+            .send("POST", "/api/v1/hq/pair", admin,
+                  Json{{"endpoint", endpoint}, {"pairing_token", token}, {"ca_pem", ca}})
+            .status;
+    };
+    for (const char* e : {"", "https://hq.example.com", "hq.example.com/x", "hq:0", "hq:65536",
+                          "hq:", ":50051", "a b", "user@hq", "[::1", "fd00::1:x"})
+        EXPECT_EQ(status(e, "t", ""), 400) << e;
+    EXPECT_EQ(status("hq", " ", ""), 400);
+    EXPECT_EQ(status("hq", "t", "not a certificate"), 400);
+    EXPECT_TRUE(h.istate.pairings.empty());
+    EXPECT_EQ(status("[fd00::1]:50051", "t", ""), 200);
+
+    add_user(h, admin, "tech", "operator");
+    const Client op = h.login("tech");
+    EXPECT_EQ(h.send("POST", "/api/v1/hq/pair", op,
+                     Json{{"endpoint", "hq"}, {"pairing_token", "t"}, {"ca_pem", ""}})
+                  .status,
+              403);
+    EXPECT_EQ(h.send("POST", "/api/v1/hq/unpair", op).status, 403);
+    EXPECT_EQ(h.istate.pairings.size(), 1u);
+}
+
+TEST(Hq, LinkStatusUnpairAndUnavailable) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    h.istate.hq.set_state("offline");
+    h.istate.hq.set_endpoint("hq:50051");
+    h.istate.hq.set_device_id("dev-1");
+    h.istate.hq.set_last_error("timeout");
+    h.istate.hq.set_last_online_unix_ms(1766500000000);
+    h.istate.hq.set_spool_pending(42);
+    h.istate.hq.set_config_revision(7);
+    auto r = h.send("GET", "/api/v1/hq/link", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json(), wc::parse_json(R"({"state":"offline","endpoint":"hq:50051",
+        "device_id":"dev-1","last_error":"timeout","last_online_unix_ms":1766500000000,
+        "spool_pending":42,"config_revision":7})"));
+    EXPECT_EQ(h.send("POST", "/api/v1/hq/unpair", admin).status, 200);
+    EXPECT_EQ(h.send("GET", "/api/v1/hq/link", admin).json()["state"], "unpaired");
+    h.istate.stop();
+    r = h.send("GET", "/api/v1/hq/link", admin);
+    EXPECT_EQ(r.status, 503) << r.body;
+    EXPECT_EQ(h.send("GET", "/api/v1/hq/link").status, 401);
+}

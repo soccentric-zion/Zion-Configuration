@@ -95,9 +95,10 @@ bool plain_port_free(std::uint16_t port) {
 void serve(App& app, const ServerOptions& options) {
     auto& server = drogon::app();
     // API work runs one request at a time off the network loop; password checks,
-    // which sleep for the back-off, get their own threads.
+    // which sleep for the back-off, and pairing, which waits for HQ, get their
+    // own threads.
     static trantor::ConcurrentTaskQueue api_queue(1, "api");
-    static trantor::ConcurrentTaskQueue login_queue(4, "login");
+    static trantor::ConcurrentTaskQueue slow_queue(4, "slow");
 
     const std::uint16_t tls_port = options.tls_port;
     // Redirect plain HTTP, and refuse unwanted bodies, before they are read.
@@ -129,7 +130,8 @@ void serve(App& app, const ServerOptions& options) {
     });
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
-        auto& queue = req->path() == "/api/v1/auth/login" ? login_queue : api_queue;
+        const bool slow = req->path() == "/api/v1/auth/login" || req->path() == "/api/v1/hq/pair";
+        auto& queue = slow ? slow_queue : api_queue;
         queue.runTaskInQueue(
             [&app, req, done = std::move(done)] { done(convert(app, app.handle(convert(req)))); });
     };

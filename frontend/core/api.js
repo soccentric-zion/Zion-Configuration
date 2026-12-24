@@ -29,7 +29,10 @@ async function request(method, url, body, isForm, extraHeaders) {
   if (text) { try { data = JSON.parse(text); } catch (_) { data = text; } }
   if (!res.ok) {
     const msg = (data && data.error) || `HTTP ${res.status}`;
-    throw new Error(msg);
+    const error = new Error(msg);
+    error.status = res.status;
+    error.code = data && data.error_code;
+    throw error;
   }
   if (method !== 'GET' && method !== 'HEAD') {
     // A mutation just succeeded — whatever made the page "dirty" is now saved.
