@@ -45,9 +45,9 @@ void set_version(const wc::ConfigStore& s, int version) {
 TEST(Store, CommitAndLoadRoundTrip) {
     TempDir d;
     auto file = store_in(d).load();
-    file.config.system.hostname = "zion-01";
+    file.config.system.asset_tag = "zion-01";
     store_in(d).commit(file);
-    EXPECT_EQ(store_in(d).load().config.system.hostname, "zion-01");
+    EXPECT_EQ(store_in(d).load().config.system.asset_tag, "zion-01");
 }
 
 TEST(Store, RejectsOtherSchemaVersions) {
@@ -71,7 +71,7 @@ TEST(Store, CommitReplacesTheRow) {
     const auto store = store_in(d);
     auto file = store.load();
     for (const char* name : {"first", "second"}) {
-        file.config.system.hostname = name;
+        file.config.system.asset_tag = name;
         store.commit(file);
     }
     wc::sql::Connection conn(d / "data/webconfig/config.db");
@@ -82,9 +82,9 @@ TEST(Store, CommitReplacesTheRow) {
 
 TEST(Store, UpdatePersists) {
     TempDir d;
-    const auto out = store_in(d).update([](Config& c) { c.system.hostname = "z"; });
-    EXPECT_EQ(out.config.system.hostname, "z");
-    EXPECT_EQ(store_in(d).load().config.system.hostname, "z");
+    const auto out = store_in(d).update([](Config& c) { c.system.asset_tag = "z"; });
+    EXPECT_EQ(out.config.system.asset_tag, "z");
+    EXPECT_EQ(store_in(d).load().config.system.asset_tag, "z");
 }
 
 TEST(Store, CommitKeepsPreviousStateAsBackup) {
@@ -92,24 +92,24 @@ TEST(Store, CommitKeepsPreviousStateAsBackup) {
     const auto store = store_in(d);
     auto file = store.load();
     EXPECT_FALSE(store.load_backup());
-    file.config.system.hostname = "first";
+    file.config.system.asset_tag = "first";
     store.commit(file);
     ASSERT_TRUE(store.load_backup());
-    EXPECT_FALSE(store.load_backup()->config.system.hostname);
-    file.config.system.hostname = "second";
+    EXPECT_FALSE(store.load_backup()->config.system.asset_tag);
+    file.config.system.asset_tag = "second";
     store.commit(file);
-    EXPECT_EQ(store.load_backup()->config.system.hostname, "first");
-    file.config.system.hostname = "third";
+    EXPECT_EQ(store.load_backup()->config.system.asset_tag, "first");
+    file.config.system.asset_tag = "third";
     store.commit(file);
-    EXPECT_EQ(store.load_backup()->config.system.hostname, "second");
-    EXPECT_EQ(store.load().config.system.hostname, "third");
+    EXPECT_EQ(store.load_backup()->config.system.asset_tag, "second");
+    EXPECT_EQ(store.load().config.system.asset_tag, "third");
 }
 
 TEST(Store, ImportsLegacyJson) {
     TempDir d;
     test::put(d / "data/webconfig/config.json",
-              R"({"schema_version":1,"config":{"system":{"hostname":"legacy"}}})");
-    EXPECT_EQ(store_in(d).load().config.system.hostname, "legacy");
+              R"({"schema_version":1,"config":{"system":{"asset_tag":"legacy"}}})");
+    EXPECT_EQ(store_in(d).load().config.system.asset_tag, "legacy");
 }
 
 TEST(Audit, JsonLinesAndSqliteReadBack) {
@@ -263,12 +263,12 @@ TEST(Schema, TopLevelSchemaValidatesItsSection) {
     TempDir d;
     test::put(d / "system.schema.json",
               R"({"id":"system","title":"System","validate":{"type":"object",
-                  "properties":{"hostname":{"type":"string","minLength":3}}}})");
+                  "properties":{"asset_tag":{"type":"string","minLength":3}}}})");
     const auto s = wc::Schema::load_dir(d.path());
     Config cfg;
-    cfg.system.hostname = "ab";
+    cfg.system.asset_tag = "ab";
     EXPECT_THROW(s.validate(cfg), wc::SchemaError);
-    cfg.system.hostname = "zion-01";
+    cfg.system.asset_tag = "zion-01";
     EXPECT_NO_THROW(s.validate(cfg));
 }
 TEST(Schema, IgnoresOtherFiles) {
@@ -300,7 +300,7 @@ TEST(Manifest, GenericYamlHasDefaults) {
     const auto m = wc::BoardManifest::load_yaml_path(test::repo("board-manifests/generic.yaml"));
     EXPECT_EQ(m.platform, "generic-linux");
     ASSERT_TRUE(m.config_defaults);
-    EXPECT_TRUE(m.config_defaults->system.time.ntp_enabled);
+    EXPECT_EQ(m.config_defaults->security.session_idle_timeout_secs, 900u);
 }
 
 TEST(Crypto, ArgonHashVerifies) {

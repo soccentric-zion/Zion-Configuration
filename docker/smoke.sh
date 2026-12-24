@@ -15,8 +15,8 @@ echo "anon:"; $c -w ' %{http_code}\n' $s/api/v1/system
 $c -w ' %{http_code}\n' -H 'content-type: application/json' -d '{"username":"admin","password":"password123","setup_code":"SMOKETEST2"}' $s/api/v1/auth/first-boot
 tok=$($c $s/api/v1/auth/whoami | sed 's/.*"csrf":"\([0-9a-f]*\)".*/\1/')
 echo "authed:"; $c -o /dev/null -w '%{http_code}\n' $s/api/v1/system
-$c -w ' %{http_code}\n' -X POST $s/api/v1/system/apply
-$c -w ' %{http_code}\n' -X POST -H "x-csrf-token: $tok" $s/api/v1/system/apply
+$c -w ' %{http_code}\n' -X POST $s/api/v1/settings/confirm
+$c -w ' %{http_code}\n' -X POST -H "x-csrf-token: $tok" $s/api/v1/settings/confirm
 echo "head:"; $c -I $s/api/v1/system | head -3
 echo "events:"; timeout 5 $c -N $s/api/v1/events
 echo "anon upload (should be refused before the body is sent):"

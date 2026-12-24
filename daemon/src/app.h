@@ -39,6 +39,7 @@ public:
     std::optional<Session> get(const std::string& id) const;
     void set_last_seen(const std::string& id, std::uint64_t now);
     void erase(const std::string& id);
+    void clear();
 
 private:
     mutable std::mutex mu_;

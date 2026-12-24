@@ -86,8 +86,7 @@ function hardwareTable(usb, pci) {
 }
 
 export async function render(api, store) {
-    const [config, info, vitals, network, usb, pci] = await Promise.all([
-        api.get('/api/v1/system'),
+    const [info, vitals, network, usb, pci] = await Promise.all([
         api.get('/api/v1/system/info').catch(() => null),
         api.get('/api/v1/monitoring/vitals').catch(() => ({})),
         api.get('/api/v1/network').catch(() => ({ live: [] })),
@@ -124,20 +123,21 @@ export async function render(api, store) {
     source.addEventListener('error', () => setLive('lost'));
     store.registerCleanup(() => source.close());
 
-    const hostname = config.hostname;
+    const device = (info && info.device) || {};
+    const hostname = device.hostname;
     const head = el('div', { class: 'device-head' },
         el('div', {},
-            el('h1', { class: 'device-name' }, hostname || el('a', { href: '#/system' }, 'Set a hostname')),
+            el('h1', { class: 'device-name' }, hostname || (info && info.device_error ? 'Unknown device' : el('a', { href: '#/system' }, 'Set a hostname'))),
             el('div', { class: 'device-sub' }, [info && info.board_name, info && info.model].filter(Boolean).join(' · ') || 'Board not identified')),
         el('div', { class: 'row' }, live));
 
-    const facts = Card({ title: 'Device' }, Facts([
+    const facts = Card({ title: 'Device' }, info && info.device_error ? el('p', { class: 'error-text' }, info.device_error) : null, Facts([
         ['Hostname', hostname],
         ['Board', info && info.board_name],
         ['Model', info && info.model],
         ['Platform', info && info.platform],
-        ['Hardware revision', info && info.hardware_revision],
-        ['Serial number', info && info.serial_number],
+        ['Hardware revision', device.hardware_revision],
+        ['Serial number', device.serial_number],
         ['Operating system', info && [info.os_name, info.os_version].filter(v => v && v !== 'unknown').join(' ')],
         ['OS revision', info && info.os_revision],
         ['Kernel', info && info.kernel_version],

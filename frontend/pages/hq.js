@@ -26,7 +26,7 @@ const PAIR_ERRORS = {
     'token-expired': 'This pairing token has expired. Create a new one in HQ and use it straight away.',
     'token-used': 'This pairing token was already used. Each token pairs one device; create a new one in HQ.',
     'already-paired': 'This device is already paired. Unpair it first.',
-    'clock': 'The device clock is wrong, so the HQ certificate cannot be checked. Set the time under Time → Clock, or wait until it has synchronised, then try again.',
+    'clock': 'The device clock is wrong, so the HQ certificate cannot be checked. Check the time servers under Time → Clock and wait until the clock is right, then try again.',
     'internal': 'The device could not complete the pairing.',
 };
 

@@ -41,25 +41,7 @@ default_alert_rules:
     actions: ["ui"]
 config_defaults:
   system:
-    hostname: null
     asset_tag: null
-    hardware_revision: null
-    serial_number: null
-    time:
-      timezone: null
-      ntp_enabled: true
-      ptp_enabled: false
-      ptp_interface: null
-      ptp_domain: null
-      gps_enabled: false
-      gps_device: null
-      gps_pps_device: null
-      manual_datetime: null
-    ssh:
-      sshd_enabled: true
-      serial_getty_enabled: false
-      authorized_keys: ''
-    ntp_servers: []
   services:
     mqtt:
       enabled: false

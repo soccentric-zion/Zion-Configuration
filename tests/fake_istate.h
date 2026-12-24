@@ -50,6 +50,7 @@ public:
     std::vector<istate::SetConfigRequest> sets;
     std::vector<istate::SpokeControlRequest> controls;
     std::vector<istate::RelayRequest> relays;
+    std::vector<istate::ResetRequest> resets;
     std::vector<istate::ConfirmChangeRequest> confirms;
     std::vector<istate::PairHqRequest> pairings;
     std::vector<istate::UpdateActionRequest> update_actions;
@@ -66,6 +67,7 @@ public:
     std::function<grpc::Status(const istate::SetConfigRequest&, istate::SetConfigReply&)> on_set;
     std::function<grpc::Status(const istate::SpokeControlRequest&, common::Ack&)> on_control;
     std::function<grpc::Status(const istate::RelayRequest&, common::Ack&)> on_relay;
+    std::function<grpc::Status(const istate::ResetRequest&, common::Ack&)> on_reset;
     std::function<grpc::Status(const istate::ConfirmChangeRequest&, common::Ack&)> on_confirm;
     std::function<grpc::Status(const istate::PairHqRequest&, istate::PairHqReply&)> on_pair;
     std::function<grpc::Status(const istate::UpdateActionRequest&, common::Ack&)> on_update_action;
@@ -164,6 +166,13 @@ private:
         pairings.push_back(*in);
         out->set_ok(true);
         return run(on_pair, *in, *out);
+    }
+    Status Reset(Ctx*, const istate::ResetRequest* in, common::Ack* out) override {
+        if (const Status s = enter("Reset"); !s.ok()) return s;
+        const std::lock_guard lock(mu);
+        resets.push_back(*in);
+        out->set_ok(true);
+        return run(on_reset, *in, *out);
     }
     Status UnpairHq(Ctx*, const istate::UnpairHqRequest*, common::Ack* out) override {
         if (const Status s = enter("UnpairHq"); !s.ok()) return s;

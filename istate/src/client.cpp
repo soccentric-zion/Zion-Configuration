@@ -150,6 +150,13 @@ istate::PairHqReply IstateClient::pair_hq(const istate::PairHqRequest& req) {
     return unary(&Stub::PairHq, req, kNetwork);
 }
 
+instr::common::Ack IstateClient::reset(const std::string& actor) {
+    istate::ResetRequest req;
+    req.set_factory(false);
+    req.set_actor(actor);
+    return unary(&Stub::Reset, req, kWrite);
+}
+
 instr::common::Ack IstateClient::unpair_hq(const std::string& actor) {
     istate::UnpairHqRequest req;
     req.set_actor(actor);

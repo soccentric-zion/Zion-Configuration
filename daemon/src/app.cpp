@@ -43,12 +43,8 @@ const std::vector<Route>& routes() {
         {"GET", "/schemas/:", a::schema_section},
         {"GET", "/system", a::system_::get},
         {"PUT", "/system", a::system_::put},
-        {"POST", "/system/apply", a::system_::apply},
         {"GET", "/system/info", a::system_::info},
-        {"POST", "/system/reboot", a::system_::reboot},
-        {"POST", "/system/shutdown", a::system_::shutdown},
         {"POST", "/system/factory-reset", a::system_::factory_reset},
-        {"POST", "/system/root-password", a::system_::root_password},
         {"GET", "/system/users", a::system_::list_users},
         {"POST", "/system/users", a::system_::create_user},
         {"GET", "/system/groups", a::system_::list_groups},
@@ -520,6 +516,11 @@ void Sessions::set_last_seen(const std::string& id, std::uint64_t now) {
     if (it == sessions_.end()) return;
     it->second.last_seen = now;
     it->second.touched = now;
+}
+
+void Sessions::clear() {
+    const std::lock_guard lock(mu_);
+    sessions_.clear();
 }
 
 void Sessions::erase(const std::string& id) {

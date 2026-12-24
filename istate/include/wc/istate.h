@@ -60,6 +60,10 @@ public:
     instr::common::Ack relay(const std::string& daemon, const std::string& op,
                              const std::string& json_args = "{}");
 
+    // Erases the device's settings and state and restores the defaults. The
+    // factory data and the HQ link's backup stay.
+    instr::common::Ack reset(const std::string& actor);
+
     istate::PairHqReply pair_hq(const istate::PairHqRequest& req);
     instr::common::Ack unpair_hq(const std::string& actor);
     istate::HqLinkStatus hq_link();

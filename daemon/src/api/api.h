@@ -55,12 +55,8 @@ WC_HANDLER(schema_section);
 namespace system_ {
 WC_HANDLER(get);
 WC_HANDLER(put);
-WC_HANDLER(apply);
 WC_HANDLER(info);
-WC_HANDLER(reboot);
-WC_HANDLER(shutdown);
 WC_HANDLER(factory_reset);
-WC_HANDLER(root_password);
 WC_HANDLER(list_users);
 WC_HANDLER(create_user);
 WC_HANDLER(list_groups);

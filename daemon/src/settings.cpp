@@ -1,7 +1,6 @@
 #include "settings.h"
 
 #include <algorithm>
-#include <array>
 #include <functional>
 
 #include "wc/fs.h"
@@ -13,11 +12,12 @@ namespace {
 using wc::Json;
 
 constexpr const char* kDaemon = "networkd";
-constexpr std::array<const char*, 6> kSections = {"dns",      "interfaces", "wifi",
-                                                  "firewall", "wireguard",  "confirm_window_s"};
+constexpr const char* kSections[] = {"dns",       "interfaces",      "wifi",     "firewall",
+                                     "wireguard", "hostname",        "timezone", "ntp",
+                                     "ssh",       "confirm_window_s"};
 
 bool is_section(const std::string& key) {
-    return std::find(kSections.begin(), kSections.end(), key) != kSections.end();
+    return std::find(std::begin(kSections), std::end(kSections), key) != std::end(kSections);
 }
 
 const Json* find(const Json& j, const char* key) {

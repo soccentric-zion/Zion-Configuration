@@ -16,14 +16,7 @@ using wc::Json;
 
 namespace {
 
-const char* kPlainSystem =
-    R"({"hostname":"zion-01","asset_tag":null,"time":{"timezone":null,"ntp_enabled":false,"manual_datetime":null},"ssh":{"sshd_enabled":false,"serial_getty_enabled":false,"authorized_keys":""},"ntp_servers":[]})";
-
-Json system_with(Json time) {
-    Json j = wc::parse_json(kPlainSystem);
-    for (auto& [k, v] : time.items()) j["time"][k] = v;
-    return j;
-}
+const char* kPlainSystem = R"({"asset_tag":"A-17"})";
 
 wc::Schema demo_schema(const std::string& fields) {
     test::TempDir d;
@@ -296,25 +289,45 @@ TEST(Auth, ViewerAndOperatorRoles) {
     EXPECT_EQ(reset.status, 403) << reset.body;
 }
 
-TEST(System, TimeSourceValidation) {
+TEST(System, InfoComesFromTheDeviceService) {
+    Harness h;
+    h.istate.info.set_hostname("zion-01");
+    h.istate.info.set_serial("SN-1");
+    h.istate.info.set_hw_revision("B");
+    const Client admin = h.boot_admin();
+    auto r = h.send("GET", "/api/v1/system/info", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_EQ(r.json()["device"]["hostname"], "zion-01");
+    EXPECT_EQ(r.json()["device"]["serial_number"], "SN-1");
+    EXPECT_EQ(r.json()["device"]["hardware_revision"], "B");
+    EXPECT_TRUE(r.json()["device_error"].is_null());
+    h.istate.stop();
+    r = h.send("GET", "/api/v1/system/info", admin);
+    ASSERT_EQ(r.status, 200) << r.body;
+    EXPECT_TRUE(r.json()["device"].is_null());
+    EXPECT_TRUE(has(r.json()["device_error"], "device service")) << r.body;
+}
+
+TEST(FactoryReset, ResetsTheDeviceFirstAndSignsEverybodyOut) {
     Harness h;
     const Client admin = h.boot_admin();
-    const auto status = [&](const Json& time) {
-        return h.send("PUT", "/api/v1/system", admin, system_with(time)).status;
+    const Json body{{"confirm", "RESET"}, {"mode", "settings+users"}};
+    h.istate.on_reset = [](const auto&, auto& out) {
+        out.set_ok(false);
+        out.set_message("read-only storage");
+        return grpc::Status::OK;
     };
-    EXPECT_EQ(status({{"ntp_enabled", true}}), 200);
-    EXPECT_EQ(status({{"ptp_enabled", true}, {"ptp_interface", "eth0"}}), 200);
-    EXPECT_EQ(status({{"gps_enabled", true}, {"gps_device", "/dev/ttyUSB0"}}), 200);
-    EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"}}), 200);
-    EXPECT_EQ(status({{"ntp_enabled", true}, {"ptp_enabled", true}, {"ptp_interface", "eth0"}}),
-              400);
-    EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"}, {"ntp_enabled", true}}), 400);
-    EXPECT_EQ(status({{"manual_datetime", "2026-01-02 03:04:05"},
-                      {"ptp_enabled", true},
-                      {"ptp_interface", "eth0"}}),
-              400);
-    EXPECT_EQ(status({{"ptp_enabled", true}}), 400);
-    EXPECT_EQ(status({{"gps_enabled", true}}), 400);
+    auto r = h.send("POST", "/api/v1/system/factory-reset", admin, body);
+    EXPECT_EQ(r.status, 409) << r.body;
+    EXPECT_TRUE(has(r.body, "read-only storage"));
+    EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
+    h.istate.on_reset = nullptr;
+    r = h.send("POST", "/api/v1/system/factory-reset", admin, body);
+    EXPECT_EQ(r.json()["factory_reset"], true) << r.body;
+    ASSERT_EQ(h.istate.resets.size(), 2u);
+    EXPECT_FALSE(h.istate.resets[1].factory());
+    EXPECT_EQ(h.istate.resets[1].actor(), "admin");
+    EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 401);
 }
 
 TEST(Engine, ConfirmWindowExpiresOrIsConsumed) {
@@ -361,18 +374,9 @@ TEST(Apps, SecretFieldNeverInBackupOrDiagnostics) {
     EXPECT_FALSE(has(diag.body, secret));
 }
 
-TEST(System, PowerRootPasswordLastAdminAndGroups) {
+TEST(System, LastAdminAndGroups) {
     Harness h;
     const Client admin = h.boot_admin();
-    EXPECT_EQ(h.send("POST", "/api/v1/system/reboot", admin).json()["rebooting"], true);
-    EXPECT_EQ(h.send("POST", "/api/v1/system/shutdown", admin).json()["shutting_down"], true);
-    const auto password = [&](const char* p) {
-        return h.send("POST", "/api/v1/system/root-password", admin, Json{{"password", p}}).status;
-    };
-    EXPECT_EQ(password("short"), 400);
-    EXPECT_EQ(password("long-enough\nattacker:pwned"), 400);
-    EXPECT_EQ(password("a-real-root-password"), 200);
-
     EXPECT_EQ(h.send("DELETE", "/api/v1/system/users/admin", admin).status, 409);
     add_user(h, admin, "admin2", "admin");
     const auto del = h.send("DELETE", "/api/v1/system/users/admin", admin);

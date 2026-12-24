@@ -17,32 +17,8 @@ inline constexpr std::uint32_t kConfigSchemaVersion = 1;
 
 using OptString = std::optional<std::string>;
 
-struct TimeConfig {
-    OptString timezone;
-    bool ntp_enabled = false;
-    bool ptp_enabled = false;
-    OptString ptp_interface;
-    std::optional<std::uint8_t> ptp_domain;
-    bool gps_enabled = false;
-    OptString gps_device;
-    OptString gps_pps_device;
-    OptString manual_datetime;
-};
-
-struct SshConfig {
-    bool sshd_enabled = false;
-    bool serial_getty_enabled = false;
-    std::string authorized_keys;
-};
-
 struct SystemConfig {
-    OptString hostname;
     OptString asset_tag;
-    OptString hardware_revision;
-    OptString serial_number;
-    TimeConfig time;
-    SshConfig ssh;
-    std::vector<std::string> ntp_servers;
 };
 
 struct MqttConfig {
@@ -228,8 +204,6 @@ std::vector<std::string> moved_to_istate(const Json& config);
 #define WC_JSON(T)                     \
     void to_json(Json& j, const T& v); \
     void from_json(const Json& j, T& v);
-WC_JSON(TimeConfig)
-WC_JSON(SshConfig)
 WC_JSON(SystemConfig)
 WC_JSON(MqttConfig)
 WC_JSON(ServicesConfig)

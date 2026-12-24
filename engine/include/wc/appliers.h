@@ -18,45 +18,6 @@ namespace wc {
     void validate(const Sysroot& root, const Config& config) const override; \
     ApplyOutcome apply(const Sysroot& root, const Config& config) const override;
 
-class HostnameApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("hostname")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::optional<FileBackup> backup_;
-    mutable std::optional<std::string> hostname_;
-};
-
-class TimeApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("time")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    struct Snapshot {
-        OptString timezone;
-        bool ntp;
-        bool ptp;
-        OptString ptp_interface;
-        bool gps;
-    };
-    mutable std::mutex mu_;
-    mutable std::optional<Snapshot> last_;
-    mutable std::optional<FileBackup> dropin_;
-};
-
-class SshApplier : public Applier {
-public:
-    WC_APPLIER_OVERRIDES("ssh")
-    void rollback(const Sysroot& root) const override;
-
-private:
-    mutable std::mutex mu_;
-    mutable std::optional<FileBackup> keys_;
-};
-
 class CanApplier : public Applier {
 public:
     WC_APPLIER_OVERRIDES("can")

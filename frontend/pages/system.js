@@ -1,47 +1,46 @@
-// System settings page (spec §4.1): identity settings.
+// Identity: host name, asset tag, and what the device says about itself.
 
 import { el } from '../core/dom.js';
 import { Card } from '../components/card.js';
 import { Field } from '../components/field.js';
 import { Button } from '../components/button.js';
+import { Facts } from '../components/value.js';
 import { ActionList, ActionRow } from '../components/action-row.js';
+import { loadSettings, saveSettings } from '../core/settings.js';
 
 export async function render(api, store) {
-  const cfg = await api.get('/api/v1/system');
-
-  const hostname = Field({ label: 'Hostname', value: cfg.hostname, placeholder: 'e.g. zion-01' });
-  const assetTag = Field({ label: 'Asset tag', value: cfg.asset_tag });
-  const hardwareRevision = Field({ label: 'Hardware revision', value: cfg.hardware_revision, help: null });
-  const serialNumber = Field({ label: 'Serial number', value: cfg.serial_number, help: null });
-  const identity = el('div', { class: 'form-grid' }, hostname.wrap, assetTag.wrap, hardwareRevision.wrap, serialNumber.wrap);
+  const [settings, local, info] = await Promise.all([
+    loadSettings(store), api.get('/api/v1/system'), api.get('/api/v1/system/info'),
+  ]);
+  const hostname = Field({ label: 'Hostname', value: settings.hostname, placeholder: 'e.g. zion-01' });
+  const assetTag = Field({ label: 'Asset tag', value: local.asset_tag, help: 'Your own label. Kept by this web page only.' });
 
   async function save() {
-    const body = {
-      hostname: hostname.get() || null,
-      asset_tag: assetTag.get() || null,
-      hardware_revision: hardwareRevision.get() || null,
-      serial_number: serialNumber.get() || null,
-      time: cfg.time,
-      ssh: cfg.ssh,
-      ntp_servers: cfg.ntp_servers || [],
-    };
-    await api.put('/api/v1/system', body);
-    store.toast('System settings saved', 'success');
-  }
-  async function apply() {
-    await api.post('/api/v1/system/apply', {});
-    store.toast('Applied system settings', 'success');
+    if ((hostname.get().trim() || '') !== (settings.hostname || '')) {
+      await saveSettings(store, { hostname: hostname.get().trim() }, { '/hostname': hostname }, 'Hostname applied');
+    }
+    await api.put('/api/v1/system', { asset_tag: assetTag.get().trim() || null });
+    store.toast('Identity saved', 'success');
   }
 
-  const identityCard = Card({
-    title: 'Identity',
-    subtitle: 'Set the name and asset tag used to identify this device.',
-    footer: ActionList(
-      ActionRow('Apply to device', 'Apply the hostname settings to the running device.', Button({ variant: 'outline', onClick: apply }, 'Apply')),
-      ActionRow('Save settings', 'Store identity settings for the next apply.', Button({ onClick: save }, 'Save'))),
-  }, identity);
-
+  const device = info.device;
   return el('div', {},
     el('div', { class: 'page-header' }, el('h1', {}, 'System settings')),
-    identityCard);
+    Card({
+      title: 'Identity',
+      footer: store.role === 'admin' ? ActionList(ActionRow('Save and apply', 'The host name changes at once.', Button({ onClick: save }, 'Save'))) : null,
+    }, el('div', { class: 'form-grid' }, hostname.wrap, assetTag.wrap)),
+    Card({ title: 'Device' }, device
+      ? Facts([
+        ['Serial number', device.serial_number],
+        ['Hardware revision', device.hardware_revision],
+        ['Board variant', device.board_variant],
+        ['Firmware', device.firmware_version],
+        ['Device software', device.suite_version],
+        ['State', device.state],
+        ['Provisioning', device.provisioning_state],
+        ['Boots', String(device.boot_count)],
+        ['Last shutdown', device.clean_shutdown ? 'Clean' : 'Power loss or crash'],
+      ])
+      : el('p', { class: 'error-text' }, info.device_error)));
 }

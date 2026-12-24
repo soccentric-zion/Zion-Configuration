@@ -32,9 +32,6 @@ export const NAV = [
   { id: 'hq', label: 'HQ', icon: 'signal', section: 'network', key: '5', loader: () => import('./hq.js') },
 
   { id: 'time', label: 'Clock', icon: 'clock', section: 'time', key: 't', loader: () => import('./time.js') },
-  { id: 'ntp', label: 'NTP', icon: 'clock', section: 'time', key: '8', loader: () => import('./ntp.js') },
-  { id: 'ptp', label: 'PTP', icon: 'activity', section: 'time', key: '9', loader: () => import('./ptp.js') },
-  { id: 'gps', label: 'GNSS', icon: 'signal', section: 'time', key: '6', loader: () => import('./gps.js') },
 
   { id: 'can', label: 'CAN', icon: 'network', section: 'hardware', key: 'z', requires: 'can', loader: () => import('./can.js'), adminOnly: true },
   { id: 'gpio', label: 'GPIO', icon: 'io', section: 'hardware', key: 'd', requires: 'gpio', loader: () => import('./gpio.js'), adminOnly: true },
@@ -52,7 +49,7 @@ export const NAV = [
 
   { id: 'users', label: 'Users', icon: 'users', section: 'access', key: 'g', loader: () => import('./users.js'), adminOnly: true },
   { id: 'security', label: 'TLS & sessions', icon: 'security', section: 'access', key: 'e', loader: () => import('./security.js'), adminOnly: true },
-  { id: 'ssh', label: 'SSH & console', icon: 'terminal', section: 'access', key: 'j', loader: () => import('./ssh.js'), adminOnly: true },
+  { id: 'ssh', label: 'SSH', icon: 'terminal', section: 'access', key: 'j', loader: () => import('./ssh.js'), adminOnly: true },
   { id: 'firewall', label: 'Firewall', icon: 'security', section: 'access', key: 'f', loader: () => import('./firewall.js'), adminOnly: true },
   { id: 'secure-boot', label: 'Secure boot', icon: 'lock', section: 'access', key: 'r', loader: () => import('./secure-boot.js'), adminOnly: true },
 
@@ -64,8 +61,7 @@ export const NAV = [
   { id: 'telemetry', label: 'Telemetry', icon: 'signal', section: 'diagnostics', key: '4', loader: () => import('./telemetry.js') },
 
   { id: 'system', label: 'Identity', icon: 'settings', section: 'system', key: 's', loader: () => import('./system.js') },
-  { id: 'power', label: 'Power', icon: 'power', section: 'system', key: 'p', loader: () => import('./power.js') },
-  { id: 'system-control', label: 'Reboot & reset', icon: 'settings', section: 'system', key: '0', loader: () => import('./system-control.js'), adminOnly: true },
+  { id: 'system-control', label: 'Reset', icon: 'settings', section: 'system', key: '0', loader: () => import('./system-control.js'), adminOnly: true },
 ];
 
 export const ROUTE_IDS = NAV.map(n => n.id);

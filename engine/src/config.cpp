@@ -2,66 +2,14 @@
 
 namespace wc {
 
-void to_json(Json& j, const TimeConfig& v) {
-    j = Json::object();
-    j["timezone"] = encode(v.timezone);
-    j["ntp_enabled"] = encode(v.ntp_enabled);
-    j["ptp_enabled"] = encode(v.ptp_enabled);
-    j["ptp_interface"] = encode(v.ptp_interface);
-    j["ptp_domain"] = encode(v.ptp_domain);
-    j["gps_enabled"] = encode(v.gps_enabled);
-    j["gps_device"] = encode(v.gps_device);
-    j["gps_pps_device"] = encode(v.gps_pps_device);
-    j["manual_datetime"] = encode(v.manual_datetime);
-}
-void from_json(const Json& j, TimeConfig& v) {
-    expect_object(j);
-    const TimeConfig d{};  // value of an absent section
-    field(j, "timezone", v.timezone, d.timezone);
-    field(j, "ntp_enabled", v.ntp_enabled, d.ntp_enabled);
-    field(j, "ptp_enabled", v.ptp_enabled, d.ptp_enabled);
-    field(j, "ptp_interface", v.ptp_interface, d.ptp_interface);
-    field(j, "ptp_domain", v.ptp_domain, d.ptp_domain);
-    field(j, "gps_enabled", v.gps_enabled, d.gps_enabled);
-    field(j, "gps_device", v.gps_device, d.gps_device);
-    field(j, "gps_pps_device", v.gps_pps_device, d.gps_pps_device);
-    field(j, "manual_datetime", v.manual_datetime, d.manual_datetime);
-}
-
-void to_json(Json& j, const SshConfig& v) {
-    j = Json::object();
-    j["sshd_enabled"] = encode(v.sshd_enabled);
-    j["serial_getty_enabled"] = encode(v.serial_getty_enabled);
-    j["authorized_keys"] = encode(v.authorized_keys);
-}
-void from_json(const Json& j, SshConfig& v) {
-    expect_object(j);
-    const SshConfig d{};  // value of an absent section
-    field(j, "sshd_enabled", v.sshd_enabled, d.sshd_enabled);
-    field(j, "serial_getty_enabled", v.serial_getty_enabled, d.serial_getty_enabled);
-    field(j, "authorized_keys", v.authorized_keys, d.authorized_keys);
-}
-
 void to_json(Json& j, const SystemConfig& v) {
     j = Json::object();
-    j["hostname"] = encode(v.hostname);
     j["asset_tag"] = encode(v.asset_tag);
-    j["hardware_revision"] = encode(v.hardware_revision);
-    j["serial_number"] = encode(v.serial_number);
-    j["time"] = encode(v.time);
-    j["ssh"] = encode(v.ssh);
-    j["ntp_servers"] = encode(v.ntp_servers);
 }
 void from_json(const Json& j, SystemConfig& v) {
     expect_object(j);
     const SystemConfig d{};  // value of an absent section
-    field(j, "hostname", v.hostname, d.hostname);
     field(j, "asset_tag", v.asset_tag, d.asset_tag);
-    field(j, "hardware_revision", v.hardware_revision, d.hardware_revision);
-    field(j, "serial_number", v.serial_number, d.serial_number);
-    field(j, "time", v.time, d.time);
-    field(j, "ssh", v.ssh, d.ssh);
-    field(j, "ntp_servers", v.ntp_servers, d.ntp_servers);
 }
 
 void to_json(Json& j, const MqttConfig& v) {
@@ -456,7 +404,9 @@ void from_json(const Json& j, Config& v) {
 
 std::vector<std::string> moved_to_istate(const Json& config) {
     std::vector<std::string> out;
-    for (const char* path : {"/network", "/security/wireguard"})
+    for (const char* path :
+         {"/network", "/security/wireguard", "/system/hostname", "/system/hardware_revision",
+          "/system/serial_number", "/system/time", "/system/ssh", "/system/ntp_servers"})
         if (config.contains(Json::json_pointer(path))) out.push_back(path);
     return out;
 }

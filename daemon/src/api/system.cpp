@@ -9,48 +9,6 @@
 namespace wcd::api::system_ {
 namespace {
 
-bool only(const std::string& s, const char* extra) {
-    for (const char ch : s) {
-        const bool alnum =
-            (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
-        if (!alnum && std::string(extra).find(ch) == std::string::npos) return false;
-    }
-    return true;
-}
-
-void validate_system_config(const wc::SystemConfig& cfg) {
-    const auto& t = cfg.time;
-    const int sources = int(t.ntp_enabled) + int(t.ptp_enabled) + int(t.gps_enabled);
-    if (sources > 1) throw ApiError::bad_request("NTP, PTP, and GPS cannot be enabled together");
-    if (t.manual_datetime && sources > 0)
-        throw ApiError::bad_request(
-            "manual_datetime requires NTP, PTP, and GPS synchronization to be disabled");
-    if (t.timezone && (t.timezone->empty() || !only(*t.timezone, "/_-")))
-        throw ApiError::bad_request("invalid timezone characters: " + *t.timezone);
-    if (t.manual_datetime) {
-        const std::string s = wc::trim(*t.manual_datetime);
-        if (s.size() < 19 || s[4] != '-' || s[7] != '-' || s[10] != ' ' || s[13] != ':' ||
-            s[16] != ':')
-            throw ApiError::bad_request("manual_datetime must be 'YYYY-MM-DD HH:MM:SS', got " +
-                                        Json(*t.manual_datetime).dump());
-    }
-    if (t.ptp_enabled) {
-        const std::string iface = t.ptp_interface.value_or("");
-        if (iface.empty() || !only(iface, "_-."))
-            throw ApiError::bad_request("PTP requires a valid network interface");
-        if (t.ptp_domain && *t.ptp_domain > 127)
-            throw ApiError::bad_request("PTP domain must be between 0 and 127");
-    }
-    if (t.gps_enabled) {
-        for (const auto& [label, device] :
-             {std::pair{"GPS", t.gps_device}, std::pair{"GPS PPS", t.gps_pps_device}}) {
-            if (device && (device->empty() || !only(*device, "/_-.:")))
-                throw ApiError::bad_request(std::string(label) + " device path is invalid");
-        }
-        if (!t.gps_device) throw ApiError::bad_request("GPS requires a device path");
-    }
-}
-
 wc::UserStore users(const Ctx& c) {
     try {
         return c.app.load_users();
@@ -73,10 +31,6 @@ wc::Role role_of(const std::string& name) {
     } catch (const wc::UserError& e) {
         throw ApiError::bad_request(e.what());
     }
-}
-
-void run_live(const Ctx& c, const std::string& cmd, const std::vector<std::string>& args) {
-    if (c.root().is_real_root()) wc::run_process(cmd, args);
 }
 
 void exec_best_effort(wc::sql::Connection& conn, const std::string& sql,
@@ -109,22 +63,13 @@ Response get(Ctx& c) { return json_response(Json(c.engine().load().system)); }
 Response put(Ctx& c) {
     const auto req = c.body_as<wc::SystemConfig>();
     c.require_admin("system.put");
-    validate_system_config(req);
     const auto cfg = c.engine().update([&](wc::Config& cur) { cur.system = req; });
     c.audit("system.put");
     return json_response(Json(cfg.system));
 }
 
-Response apply(Ctx& c) {
-    c.require_admin("system.apply");
-    for (const char* id : {"hostname", "time", "ssh"}) c.engine().validate(id);
-    for (const char* id : {"hostname", "time", "ssh"}) c.apply_and_audit(id);
-    return json_response({{"applied", {"hostname", "time", "ssh"}}});
-}
-
 Response info(Ctx& c) {
     const auto& m = c.app.manifest;
-    const auto configured = c.engine().load().system;
     const wc::Sysroot& root = c.root();
 
     std::map<std::string, std::string> kv;
@@ -160,16 +105,32 @@ Response info(Ctx& c) {
             wc::try_read_file(root.join("/sys/class/net/" + name + "/address")).value_or(""));
         if (!addr.empty()) macs[name] = addr;
     }
+    // What the device service knows. Without it the page still shows the rest
+    // and says why these are missing.
+    Json device = nullptr;
+    std::string device_error;
+    try {
+        const auto s = c.app.istate->system_info();
+        device = {{"hostname", s.hostname()},
+                  {"serial_number", s.serial()},
+                  {"hardware_revision", s.hw_revision()},
+                  {"board_variant", s.board_variant()},
+                  {"firmware_version", s.firmware_version()},
+                  {"suite_version", s.suite_version()},
+                  {"state", s.istate_state()},
+                  {"provisioning_state", s.provisioning_state()},
+                  {"boot_count", s.boot_count()},
+                  {"clean_shutdown", s.clean_shutdown()}};
+    } catch (const wc::IstateError& e) {
+        device_error = e.what();
+    }
     const char* revision = std::getenv("WEBCONFIG_REVISION");
     return json_response(
         {{"platform", m.platform},
          {"model", m.model},
          {"board_name", m.board_name},
-         {"hardware_revision", configured.hardware_revision
-                                   ? *configured.hardware_revision
-                                   : read_first({"/etc/hardware-revision", "/etc/board-revision",
-                                                 "/proc/device-tree/chosen/board-revision"})},
-         {"serial_number", wc::encode(configured.serial_number)},
+         {"device", device},
+         {"device_error", device_error.empty() ? Json(nullptr) : Json(device_error)},
          {"has_rtc", m.has_rtc},
          {"os_name", kv.count("NAME") ? kv.at("NAME") : "unknown"},
          {"os_version", first_of("PRETTY_NAME", "VERSION")},
@@ -185,20 +146,6 @@ Response info(Ctx& c) {
          {"uptime_secs", wc::read_vitals(root).uptime_secs}});
 }
 
-Response reboot(Ctx& c) {
-    c.require_admin("system.reboot");
-    c.audit("system.reboot");
-    run_live(c, "systemctl", {"reboot"});
-    return json_response({{"rebooting", true}});
-}
-
-Response shutdown(Ctx& c) {
-    c.require_admin("system.shutdown");
-    c.audit("system.shutdown");
-    run_live(c, "systemctl", {"poweroff"});
-    return json_response({{"shutting_down", true}});
-}
-
 Response factory_reset(Ctx& c) {
     const auto f = c.body_strings({"confirm", "mode"});
     const std::string& mode = f[1];
@@ -206,8 +153,14 @@ Response factory_reset(Ctx& c) {
     if (f[0] != "RESET") throw ApiError::bad_request("type RESET to confirm");
     if (mode != "settings" && mode != "settings+users")
         throw ApiError::bad_request("mode must be settings|settings+users");
-    c.audit("system.factory-reset", mode);
 
+    // The device's own settings first: if the device service cannot do it,
+    // nothing is erased and the reset can be repeated.
+    const auto reset = c.app.istate->reset(c.user);
+    if (!reset.ok()) {
+        c.audit("system.factory-reset", mode + ": refused: " + reset.message());
+        throw ApiError(409, "the device refused the reset: " + reset.message());
+    }
     const auto dir = c.root().webconfig_dir();
     std::vector<std::string> failures;
     if (wc::fs::exists(dir)) {
@@ -250,10 +203,14 @@ Response factory_reset(Ctx& c) {
             }
         }
     }
-    if (!failures.empty())
+    if (!failures.empty()) {
+        c.audit("system.factory-reset", mode + ": incomplete");
         return json_response(
             {{"factory_reset", false}, {"mode", mode}, {"partial", true}, {"errors", failures}});
-    run_live(c, "systemctl", {"reboot"});
+    }
+    c.app.sessions.clear();
+    // The reset empties the audit log; this entry starts the new one.
+    c.audit("system.factory-reset", mode);
     return json_response({{"factory_reset", true}, {"mode", mode}});
 }
 
@@ -366,23 +323,6 @@ Response change_password(Ctx& c) {
     store.set_password(c.params[0], password);
     save(c, store);
     c.audit("users.change_password", c.params[0]);
-    return json_response({{"ok", true}});
-}
-
-Response root_password(Ctx& c) {
-    const auto password = c.body_strings({"password"})[0];
-    c.require_admin("system.root_password");
-    if (password.size() < 8) throw ApiError::bad_request("password >= 8 chars");
-    for (const char ch : password) {
-        const auto u = static_cast<unsigned char>(ch);
-        if (u < 0x20 || u == 0x7f)
-            throw ApiError::bad_request("password must not contain control characters or newlines");
-    }
-    c.audit("system.root_password");
-    if (c.root().is_real_root()) {
-        if (!wc::run_process("chpasswd", {}, "root:" + password + "\n").started)
-            throw ApiError::internal();
-    }
     return json_response({{"ok", true}});
 }
 
