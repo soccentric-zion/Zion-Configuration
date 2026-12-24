@@ -1,5 +1,7 @@
 #include "setup_code.h"
 
+#include <algorithm>
+
 #include "http.h"
 #include "wc/crypto.h"
 #include "wc/log.h"
@@ -8,7 +10,7 @@
 namespace wcd {
 namespace {
 
-constexpr std::size_t kMinCodeLength = 8;
+constexpr std::size_t kCodeLength = 10;
 constexpr const char* kTable =
     "CREATE TABLE IF NOT EXISTS setup_attempts (id INTEGER PRIMARY KEY CHECK (id = 1),"
     " failed INTEGER NOT NULL);";
@@ -17,14 +19,27 @@ constexpr const char* kTable =
 std::string read_code(const wc::fs::path& file) {
     const auto raw = wc::try_read_file(file);
     std::string code = raw ? wc::trim(*raw) : std::string();
-    if (code.size() < kMinCodeLength) code.clear();
-    return code;
+    // The console shows only codes of these characters.
+    const bool whole =
+        code.size() >= kCodeLength && std::all_of(code.begin(), code.end(), [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        });
+    return whole ? code : std::string();
 }
 
 std::int64_t failed_tries(wc::sql::Connection& conn) {
     conn.exec(kTable);
     auto q = conn.prepare("SELECT failed FROM setup_attempts WHERE id = 1");
     return q.step() ? q.integer(0) : 0;
+}
+
+void clear_tries(const wc::fs::path& db) {
+    try {
+        wc::sql::Connection conn(db);
+        conn.exec(std::string(kTable) + "DELETE FROM setup_attempts;");
+    } catch (const wc::sql::Error& e) {
+        spdlog::warn("cannot clear the setup try count: {}", e.what());
+    }
 }
 
 }  // namespace
@@ -36,6 +51,11 @@ SetupCode::SetupCode(wc::fs::path file, wc::fs::path db, std::chrono::seconds pa
       paused_at_(std::chrono::steady_clock::now()) {}
 
 bool SetupCode::available() const { return !read_code(file_).empty(); }
+
+bool SetupCode::damaged() const {
+    std::error_code ec;
+    return wc::fs::exists(file_, ec) && !available();
+}
 
 void SetupCode::check(const std::string& given) {
     const std::string code = read_code(file_);
@@ -83,12 +103,7 @@ void SetupCode::retire() {
     std::error_code ec;
     if (!wc::fs::remove(file_, ec) && ec)
         spdlog::error("cannot delete the used setup code {}: {}", file_.string(), ec.message());
-    try {
-        wc::sql::Connection conn(db_);
-        conn.exec(std::string(kTable) + "DELETE FROM setup_attempts;");
-    } catch (const wc::sql::Error& e) {
-        spdlog::warn("cannot clear the setup try count: {}", e.what());
-    }
+    clear_tries(db_);
 }
 
 void SetupCode::renew() {
@@ -96,9 +111,10 @@ void SetupCode::renew() {
     // a byte maps onto them without bias.
     static const std::string symbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     std::string code;
-    for (const char b : wc::random_bytes(10)) code += symbols[static_cast<unsigned char>(b) % 32];
-    retire();
+    for (const char b : wc::random_bytes(kCodeLength))
+        code += symbols[static_cast<unsigned char>(b) % 32];
     wc::write_private_file(file_, code + "\n");
+    clear_tries(db_);
 }
 
 }  // namespace wcd

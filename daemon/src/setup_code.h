@@ -19,6 +19,8 @@ public:
 
     // Whether a usable code is on disk.
     bool available() const;
+    // Whether the file is there but empty, cut short or not a code.
+    bool damaged() const;
     // Throws ApiError unless `given` is the code. Every fifth failure starts a
     // pause. The count is stored before the comparison, and a round that was
     // used up starts its pause again after a restart, so restarting the daemon
@@ -26,8 +28,11 @@ public:
     void check(const std::string& given);
     // Removes the code and the count once an administrator exists.
     void retire();
-    // Writes a new code (the owner released the device).
+    // Replaces the code with a new one, atomically: a power cut leaves the old
+    // file or the new one. The image shows the new code on the console.
     void renew();
+
+    const wc::fs::path& file() const { return file_; }
 
     // Held for the whole claim, so exactly one of several claims wins.
     std::mutex claim;

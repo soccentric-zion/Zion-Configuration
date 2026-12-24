@@ -164,7 +164,7 @@ TEST(FirstBoot, NeedsTheSetupCode) {
 
 TEST(FirstBoot, RefusedWithoutAUsableCodeFile) {
     Harness h;
-    for (const char* content : {"", "\n", "short"}) {
+    for (const char* content : {"", "\n", "short", "K7PXW3MNQ", "K7PXW3MN\\d"}) {
         test::put(h.data("setup-code"), content);
         EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami").json()["setup_code_available"], false);
         const auto r =
@@ -223,6 +223,47 @@ TEST(FirstBoot, LeftoverCodeIsRemovedOnStart) {
     test::put(h.data("setup-code"), "K7PXW3MNQA");
     wcd::build_state(h.dir.sysroot());
     EXPECT_FALSE(wc::fs::exists(h.data("setup-code")));
+}
+
+TEST(FirstBoot, DamagedCodeFileIsReplacedOnRestart) {
+    Harness h;
+    // What a power cut can leave: nothing, a part, or blocks of zeros.
+    for (const std::string& left : {std::string(), std::string("K7PX"), std::string(11, '\0')}) {
+        test::put(h.data("setup-code"), left);
+        h.app->state().setup_code = std::move(wcd::build_state(h.dir.sysroot())->setup_code);
+        const std::string code = wc::trim(test::slurp(h.data("setup-code")));
+        EXPECT_EQ(code.size(), 10u);
+        EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami").json()["setup_code_available"], true);
+        EXPECT_NE(code, test::kSetupCode);
+    }
+    const std::string code = wc::trim(test::slurp(h.data("setup-code")));
+    wcd::build_state(h.dir.sysroot());
+    EXPECT_EQ(wc::trim(test::slurp(h.data("setup-code"))), code) << "a good code is kept";
+    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code)).status, 200);
+}
+
+TEST(FirstBoot, RenewNeverLeavesTheDeviceWithoutACode) {
+    Harness h;
+    // The new file cannot be written: the old code must still be there.
+    wc::make_dirs(h.data("setup-code.new"));
+    EXPECT_THROW(h.app->state().setup_code->renew(), std::system_error);
+    EXPECT_EQ(wc::trim(test::slurp(h.data("setup-code"))), test::kSetupCode);
+    wc::fs::remove(h.data("setup-code.new"));
+    // A part left by a power cut does not get in the way.
+    test::put(h.data("setup-code.new"), "K7");
+    h.app->state().setup_code->renew();
+    EXPECT_FALSE(wc::fs::exists(h.data("setup-code.new")));
+    EXPECT_EQ(wc::trim(test::slurp(h.data("setup-code"))).size(), 10u);
+}
+
+TEST(FactoryReset, UsersStayWhenNoNewCodeCanBeWritten) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    wc::make_dirs(h.data("setup-code.new"));
+    const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
+                          Json{{"confirm", "RESET"}, {"mode", "settings+users"}});
+    EXPECT_EQ(r.json()["factory_reset"], false) << r.body;
+    EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
 }
 
 TEST(FactoryReset, UserWipeIssuesANewSetupCode) {

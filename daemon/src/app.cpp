@@ -635,11 +635,20 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     state->setup_code = std::make_unique<SetupCode>(
         code_file && *code_file ? wc::fs::path(code_file) : dir / "setup-code", dir / "config.db");
     try {
-        // Power may have failed between creating the administrator and this.
-        if (!state->load_users().needs_first_boot_admin() && state->setup_code->available())
-            state->setup_code->retire();
+        // Power may have failed between creating the administrator and this,
+        // or a damaged file would leave a device that nobody can claim.
+        const bool unclaimed = state->load_users().needs_first_boot_admin();
+        if (!unclaimed) {
+            std::error_code ignored;
+            if (wc::fs::exists(state->setup_code->file(), ignored)) state->setup_code->retire();
+        } else if (state->setup_code->damaged()) {
+            spdlog::warn("the setup code file is damaged; writing a new code");
+            state->setup_code->renew();
+        }
     } catch (const wc::UserError& e) {
         spdlog::error("cannot read the user store: {}", e.what());
+    } catch (const std::system_error& e) {
+        spdlog::error("cannot write a new setup code: {}", e.what());
     }
     state->audit = std::make_unique<wc::AuditLog>(dir / "config.db", 256 * 1024);
     state->update_backend = make_update_backend(root);

@@ -225,22 +225,28 @@ Response factory_reset(Ctx& c) {
             remove_best_effort(dir / name, false, failures);
         remove_best_effort(dir / "certs", true, failures);
         if (mode == "settings+users") {
-            try {
-                wc::sql::Connection conn(database);
-                for (const char* q :
-                     {"DELETE FROM group_members", "DELETE FROM groups", "DELETE FROM users"})
-                    exec_best_effort(conn, q, failures);
-            } catch (const wc::sql::Error& e) {
-                failures.push_back(std::string("could not open config.db for user wipe: ") +
-                                   e.what());
-            }
-            remove_best_effort(dir / "users.json", false, failures);
-            // The next owner proves possession with a new code.
+            // The next owner proves possession with a new code. It is on disk
+            // before the users go: without users and code nobody could claim
+            // the device. While users exist, a restart just deletes the code.
+            bool code_ready = false;
             try {
                 c.app.setup_code->renew();
+                code_ready = true;
             } catch (const std::system_error& e) {
-                spdlog::error("factory reset: no new setup code: {}", e.what());
-                failures.push_back(std::string("setup code: ") + e.what());
+                spdlog::error("factory reset: users kept, no new setup code: {}", e.what());
+                failures.push_back(std::string("users kept, setup code: ") + e.what());
+            }
+            if (code_ready) {
+                try {
+                    wc::sql::Connection conn(database);
+                    for (const char* q :
+                         {"DELETE FROM group_members", "DELETE FROM groups", "DELETE FROM users"})
+                        exec_best_effort(conn, q, failures);
+                } catch (const wc::sql::Error& e) {
+                    failures.push_back(std::string("could not open config.db for user wipe: ") +
+                                       e.what());
+                }
+                remove_best_effort(dir / "users.json", false, failures);
             }
         }
     }
