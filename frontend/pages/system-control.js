@@ -15,6 +15,11 @@ export function render(api, store) {
             await infoDialog({ title: 'The reset is incomplete', body: el('div', { class: 'stack' }, el('p', {}, 'The device settings were reset, but some data of this web page is still there:'), ...result.errors.map(e => el('p', { class: 'mono' }, e))) });
             return;
         }
+        if (result.restarting) {
+            await infoDialog({ title: 'The device is restarting', body: el('p', {}, 'It erases everything during the start. Its address can change. Then open this page again and enter the new setup code.') });
+            location.reload();
+            return;
+        }
         await infoDialog({ title: 'Reset done', body: el('p', {}, 'The device uses its default settings now, so its address can change. Switch it off and on to finish: it then makes a new web certificate.') });
         location.reload();
     }
@@ -24,5 +29,5 @@ export function render(api, store) {
         el('div', { class: 'page-header' }, el('h1', {}, 'Reset')),
         Card({ title: 'Reset to defaults', subtitle: 'Everybody is signed out. The network settings go back to defaults too.' }, ActionList(
             ActionRow('System reset', 'Erase all settings and logs. The user accounts stay.', button('settings', 'System reset')),
-            ActionRow('Factory reset', 'Erase all settings, logs and user accounts. The device needs its setup code again.', button('settings+users', 'Factory reset')))));
+            ActionRow('Factory reset', 'Restart the device and erase everything but its identity: settings, logs, backups, the pairing with HQ and all user accounts. A new setup code is needed afterwards.', button('settings+users', 'Factory reset')))));
 }

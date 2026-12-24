@@ -295,33 +295,6 @@ TEST(FirstBoot, RenewNeverLeavesTheDeviceWithoutACode) {
     EXPECT_EQ(wc::trim(test::slurp(h.data("setup-code"))).size(), 10u);
 }
 
-TEST(FactoryReset, UsersStayWhenNoNewCodeCanBeWritten) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    wc::make_dirs(h.data("setup-code.new"));
-    const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
-                          Json{{"confirm", "RESET"}, {"mode", "settings+users"}});
-    EXPECT_EQ(r.json()["factory_reset"], false) << r.body;
-    EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
-}
-
-TEST(FactoryReset, UserWipeIssuesANewSetupCode) {
-    Harness h;
-    const Client admin = h.boot_admin();
-    ASSERT_EQ(h.send("POST", "/api/v1/system/factory-reset", admin,
-                     Json{{"confirm", "RESET"}, {"mode", "settings+users"}})
-                  .json()["factory_reset"],
-              true);
-    const std::string code = wc::trim(test::slurp(h.data("setup-code")));
-    EXPECT_EQ(code.size(), 10u);
-    EXPECT_NE(code, test::kSetupCode);
-    struct stat st{};
-    ASSERT_EQ(::stat(h.data("setup-code").c_str(), &st), 0);
-    EXPECT_EQ(st.st_mode & 0777u, 0600u);
-    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body()).status, 403);
-    EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code)).status, 200);
-}
-
 TEST(Auth, ViewerAndOperatorRoles) {
     Harness h;
     const Client admin = h.boot_admin();
@@ -378,7 +351,9 @@ TEST(FactoryReset, ResetsTheDeviceFirstAndSignsEverybodyOut) {
     r = h.send("POST", "/api/v1/system/factory-reset", admin, body);
     EXPECT_EQ(r.json()["factory_reset"], true) << r.body;
     ASSERT_EQ(h.istate.resets.size(), 2u);
-    EXPECT_FALSE(h.istate.resets[1].factory());
+    EXPECT_TRUE(h.istate.resets[1].factory());
+    EXPECT_EQ(h.istate.resets[1].confirmation(), "FACTORY-RESET");
+    EXPECT_EQ(r.json()["restarting"], true);
     EXPECT_EQ(h.istate.resets[1].actor(), "admin");
     EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 401);
 }
@@ -789,6 +764,18 @@ TEST(Security, Put) {
                     Json{{"session_idle_timeout_secs", 1200}, {"certificates", Json::array()}});
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["session_idle_timeout_secs"], 1200);
+}
+
+TEST(FactoryReset, SettingsResetKeepsTheAccounts) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
+                          Json{{"confirm", "RESET"}, {"mode", "settings"}});
+    EXPECT_EQ(r.json()["restarting"], false) << r.body;
+    ASSERT_EQ(h.istate.resets.size(), 1u);
+    EXPECT_FALSE(h.istate.resets[0].factory());
+    EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
+    EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 401);
 }
 
 TEST(FactoryReset, WipesCertsAndAlertHistory) {

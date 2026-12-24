@@ -154,12 +154,20 @@ Response factory_reset(Ctx& c) {
     if (mode != "settings" && mode != "settings+users")
         throw ApiError::bad_request("mode must be settings|settings+users");
 
-    // The device's own settings first: if the device service cannot do it,
-    // nothing is erased and the reset can be repeated.
-    const auto reset = c.app.istate->reset(c.user);
+    // The device first: if it cannot do it, nothing is erased and the reset
+    // can be repeated.
+    const bool everything = mode == "settings+users";
+    const auto reset =
+        everything ? c.app.istate->factory_reset(c.user) : c.app.istate->reset(c.user);
     if (!reset.ok()) {
         c.audit("system.factory-reset", mode + ": refused: " + reset.message());
         throw ApiError(409, "the device refused the reset: " + reset.message());
+    }
+    if (everything) {
+        // The device restarts now and empties our data directory, accounts
+        // included, before this service starts again.
+        c.app.sessions.clear();
+        return json_response({{"factory_reset", true}, {"mode", mode}, {"restarting", true}});
     }
     const auto dir = c.root().webconfig_dir();
     std::vector<std::string> failures;
@@ -177,31 +185,6 @@ Response factory_reset(Ctx& c) {
                                  "cert.pem", "key.pem"})
             remove_best_effort(dir / name, false, failures);
         remove_best_effort(dir / "certs", true, failures);
-        if (mode == "settings+users") {
-            // The next owner proves possession with a new code. It is on disk
-            // before the users go: without users and code nobody could claim
-            // the device. While users exist, a restart just deletes the code.
-            bool code_ready = false;
-            try {
-                c.app.setup_code->renew();
-                code_ready = true;
-            } catch (const std::system_error& e) {
-                spdlog::error("factory reset: users kept, no new setup code: {}", e.what());
-                failures.push_back(std::string("users kept, setup code: ") + e.what());
-            }
-            if (code_ready) {
-                try {
-                    wc::sql::Connection conn(database);
-                    for (const char* q :
-                         {"DELETE FROM group_members", "DELETE FROM groups", "DELETE FROM users"})
-                        exec_best_effort(conn, q, failures);
-                } catch (const wc::sql::Error& e) {
-                    failures.push_back(std::string("could not open config.db for user wipe: ") +
-                                       e.what());
-                }
-                remove_best_effort(dir / "users.json", false, failures);
-            }
-        }
     }
     if (!failures.empty()) {
         c.audit("system.factory-reset", mode + ": incomplete");
@@ -211,7 +194,7 @@ Response factory_reset(Ctx& c) {
     c.app.sessions.clear();
     // The reset empties the audit log; this entry starts the new one.
     c.audit("system.factory-reset", mode);
-    return json_response({{"factory_reset", true}, {"mode", mode}});
+    return json_response({{"factory_reset", true}, {"mode", mode}, {"restarting", false}});
 }
 
 Response list_users(Ctx& c) {

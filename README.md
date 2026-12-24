@@ -96,8 +96,8 @@ Creating the first administrator needs the setup code in
 shows it on the serial console; `make run` and `make run-mock` print one. After
 five wrong codes there is a 60 s pause, and restarting the daemon does not give
 more tries. The file is deleted once the administrator exists. Without the file
-the daemon refuses to create an administrator. A factory reset that removes the
-users writes a new code.
+the daemon refuses to create an administrator. After a
+factory reset the device makes a new code.
 
 ## Device settings
 

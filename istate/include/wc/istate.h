@@ -63,6 +63,9 @@ public:
     // Erases the device's settings and state and restores the defaults. The
     // factory data and the HQ link's backup stay.
     instr::common::Ack reset(const std::string& actor);
+    // Restarts the device, which then erases everything but its identity:
+    // settings, HQ pairing, logs, backups and the accounts of this UI.
+    instr::common::Ack factory_reset(const std::string& actor);
 
     istate::PairHqReply pair_hq(const istate::PairHqRequest& req);
     instr::common::Ack unpair_hq(const std::string& actor);
