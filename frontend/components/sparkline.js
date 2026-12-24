@@ -56,11 +56,7 @@ export function Sparkline({ height = 48, maxPoints = 60, color = 'var(--primary)
     const h = canvas.height;
     if (!w || !h) return;
     ctx.clearRect(0, 0, w, h);
-    if (values.length < 2) {
-      // Not enough points to draw a line; still mark the lone point if present.
-      if (values.length === 1) pointAt(w, h, 0, values[0]);
-      return;
-    }
+    if (!values.length) return; // a lone point is drawn as a dot
     let min = Infinity, max = -Infinity;
     for (const v of values) { if (v < min) min = v; if (v > max) max = v; }
     if (min === max) { min -= 1; max += 1; }
