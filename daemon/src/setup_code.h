@@ -32,6 +32,14 @@ public:
     // file or the new one. The image shows the new code on the console.
     void renew();
 
+    // Writes a code if the file is missing and never replaces one: the image's
+    // own service may be creating it at the same moment. The caller has made
+    // sure that no administrator exists. Whether this call created the code.
+    bool create_missing();
+
+    // Whether a missing file is made here, set when its place is configured.
+    bool creates_missing = false;
+
     const wc::fs::path& file() const { return file_; }
 
     // Held for the whole claim, so exactly one of several claims wins.

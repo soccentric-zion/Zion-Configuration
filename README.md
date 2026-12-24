@@ -86,7 +86,7 @@ make run-mock        # run against a throw-away fake sysroot
 which only redirects to HTTPS), `WEBCONFIG_DATA_DIR`
 (`/data/webconfig`; `/pst/webconfig` on the target), `WEBCONFIG_STATIC_DIR`, `WEBCONFIG_SYSROOT`, `WEBCONFIG_HOSTNAME`,
 `WEBCONFIG_PLATFORM`, `WEBCONFIG_LOG` (`RUST_LOG` is still read),
-`WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`), `WEBCONFIG_ISTATE_SOCKET`
+`WEBCONFIG_SETUP_CODE_FILE` (`<data dir>/setup-code`; when set, a missing code is created until an administrator exists), `WEBCONFIG_ISTATE_SOCKET`
 (`/run/instrumentation/configuration.sock`).
 
 ## First administrator

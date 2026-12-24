@@ -1,6 +1,8 @@
 // The HTTP API end to end, without a socket.
+#include <fcntl.h>
 #include <sqlite3.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <thread>
@@ -209,6 +211,74 @@ TEST(FirstBoot, DamagedCodeFileIsReplacedOnRestart) {
     wcd::build_state(h.dir.sysroot());
     EXPECT_EQ(wc::trim(test::slurp(h.data("setup-code"))), code) << "a good code is kept";
     EXPECT_EQ(h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code)).status, 200);
+}
+
+TEST(FirstBoot, MissingCodeIsCreatedUntilAnAdministratorExists) {
+    Harness h;
+    const auto file = h.data("setup-code");
+    const auto restart = [&] {
+        ::setenv("WEBCONFIG_SETUP_CODE_FILE", file.c_str(), 1);
+        h.app->state().setup_code = std::move(wcd::build_state(h.dir.sysroot())->setup_code);
+        ::unsetenv("WEBCONFIG_SETUP_CODE_FILE");
+    };
+    const auto claim = [&](const std::string& code) {
+        return h.send("POST", "/api/v1/auth/first-boot", {}, test::claim_body(code));
+    };
+    wc::fs::remove(file);
+    restart();
+    const std::string first = wc::trim(test::slurp(file));
+    EXPECT_EQ(first.size(), 10u);
+    restart();
+    EXPECT_EQ(wc::trim(test::slurp(file)), first) << "an existing code is kept";
+
+    // Lost while running: the claim makes a new one, without costing a try.
+    wc::fs::remove(file);
+    const auto r = claim(first);
+    EXPECT_EQ(r.status, 503) << r.body;
+    EXPECT_TRUE(has(r.body, "new setup code")) << r.body;
+    const std::string second = wc::trim(test::slurp(file));
+    EXPECT_EQ(second.size(), 10u);
+    EXPECT_FALSE(has(r.body, second.c_str()));
+    EXPECT_TRUE(has(claim("WRONGCODE2").body, "4 tries left"));
+    EXPECT_EQ(claim(second).status, 200);
+
+    // Claimed: neither a claim nor a restart makes a code again.
+    EXPECT_FALSE(wc::fs::exists(file));
+    EXPECT_EQ(claim(second).status, 409);
+    restart();
+    EXPECT_FALSE(wc::fs::exists(file));
+}
+
+TEST(FirstBoot, CreatingACodeNeverReplacesOne) {
+    Harness h;
+    const auto file = h.data("code");
+    // Many writers at once, as when the image's service starts together with
+    // the daemon: one wins and its code stays.
+    std::atomic<int> created{0};
+    std::vector<std::thread> writers;
+    std::string winner;
+    for (int i = 0; i < 8; ++i) {
+        writers.emplace_back([&, i] {
+            const std::string mine = "CODE" + std::to_string(i);
+            // One temporary file per process in real life; here, other writers
+            // are stood in for by a plain exclusive create.
+            const int fd = i ? ::open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600) : -1;
+            if (i ? fd >= 0 : wc::create_private_file(file, mine)) {
+                ++created;
+                winner = mine;
+                if (fd >= 0) {
+                    EXPECT_EQ(::write(fd, mine.data(), mine.size()), 5);
+                }
+            }
+            if (fd >= 0) ::close(fd);
+        });
+    }
+    for (auto& w : writers) w.join();
+    EXPECT_EQ(created, 1);
+    EXPECT_EQ(test::slurp(file), winner);
+    EXPECT_FALSE(wc::create_private_file(file, "OTHER"));
+    EXPECT_EQ(test::slurp(file), winner);
+    EXPECT_FALSE(wc::fs::exists(h.data("code.new")));
 }
 
 TEST(FirstBoot, RenewNeverLeavesTheDeviceWithoutACode) {

@@ -287,6 +287,15 @@ Response first_boot(Ctx& c) {
         throw ApiError::internal();
     }
     if (!users.needs_first_boot_admin()) throw ApiError::conflict("first-boot already completed");
+    bool created = false;
+    try {
+        created = c.app.setup_code->create_missing();
+    } catch (const std::system_error& e) {
+        spdlog::error("cannot write a new setup code: {}", e.what());
+    }
+    if (created)
+        throw ApiError::not_ready(
+            "the device made a new setup code; read it on the serial console");
     c.app.setup_code->check(f[2]);
     try {
         users.add(f[0], f[1], wc::Role::Admin);
@@ -556,6 +565,7 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     const char* code_file = std::getenv("WEBCONFIG_SETUP_CODE_FILE");
     state->setup_code = std::make_unique<SetupCode>(
         code_file && *code_file ? wc::fs::path(code_file) : dir / "setup-code", dir / "config.db");
+    state->setup_code->creates_missing = code_file && *code_file;
     try {
         // Power may have failed between creating the administrator and this,
         // or a damaged file would leave a device that nobody can claim.
@@ -566,6 +576,8 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
         } else if (state->setup_code->damaged()) {
             spdlog::warn("the setup code file is damaged; writing a new code");
             state->setup_code->renew();
+        } else {
+            state->setup_code->create_missing();
         }
     } catch (const wc::UserError& e) {
         spdlog::error("cannot read the user store: {}", e.what());

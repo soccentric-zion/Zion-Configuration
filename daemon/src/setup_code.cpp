@@ -42,6 +42,16 @@ void clear_tries(const wc::fs::path& db) {
     }
 }
 
+std::string new_code() {
+    // No 0/O or 1/I: the code is read off a console and typed. 32 symbols, so
+    // a byte maps onto them without bias.
+    static const std::string symbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::string code;
+    for (const char b : wc::random_bytes(kCodeLength))
+        code += symbols[static_cast<unsigned char>(b) % 32];
+    return code;
+}
+
 }  // namespace
 
 SetupCode::SetupCode(wc::fs::path file, wc::fs::path db, std::chrono::seconds pause)
@@ -107,14 +117,16 @@ void SetupCode::retire() {
 }
 
 void SetupCode::renew() {
-    // No 0/O or 1/I: the code is read off a console and typed. 32 symbols, so
-    // a byte maps onto them without bias.
-    static const std::string symbols = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    std::string code;
-    for (const char b : wc::random_bytes(kCodeLength))
-        code += symbols[static_cast<unsigned char>(b) % 32];
-    wc::write_private_file(file_, code + "\n");
+    wc::write_private_file(file_, new_code() + "\n");
     clear_tries(db_);
+}
+
+bool SetupCode::create_missing() {
+    std::error_code ec;
+    if (!creates_missing || wc::fs::exists(file_, ec) || ec) return false;
+    if (!wc::create_private_file(file_, new_code() + "\n")) return false;
+    spdlog::warn("the setup code file was missing; wrote a new code");
+    return true;
 }
 
 }  // namespace wcd

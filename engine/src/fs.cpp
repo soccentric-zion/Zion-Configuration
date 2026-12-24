@@ -51,7 +51,9 @@ void write_file(const fs::path& p, const std::string& data) {
     if (std::fflush(f.get()) != 0) fail(p);
 }
 
-void write_private_file(const fs::path& p, const std::string& data) {
+namespace {
+
+bool put_private_file(const fs::path& p, const std::string& data, bool replace) {
     fs::path tmp = p;
     tmp += ".new";
     const auto sync_close = [](int fd) {
@@ -71,15 +73,28 @@ void write_private_file(const fs::path& p, const std::string& data) {
             ok = n < 0 && errno == EINTR;
     }
     ok = sync_close(fd) && ok;
-    if (!ok || ::rename(tmp.c_str(), p.c_str()) != 0) {
+    if (!ok || ::renameat2(AT_FDCWD, tmp.c_str(), AT_FDCWD, p.c_str(),
+                           replace ? 0 : RENAME_NOREPLACE) != 0) {
         const int why = errno;
         ::unlink(tmp.c_str());
+        if (ok && !replace && why == EEXIST) return false;
         errno = why;
         fail(p);
     }
     const auto parent = p.has_parent_path() ? p.parent_path() : fs::path(".");
     const int dir = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dir < 0 || !sync_close(dir)) fail(parent);
+    return true;
+}
+
+}  // namespace
+
+void write_private_file(const fs::path& p, const std::string& data) {
+    put_private_file(p, data, true);
+}
+
+bool create_private_file(const fs::path& p, const std::string& data) {
+    return put_private_file(p, data, false);
 }
 
 void make_dirs(const fs::path& p) { fs::create_directories(p); }
