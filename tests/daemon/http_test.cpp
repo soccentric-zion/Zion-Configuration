@@ -565,6 +565,60 @@ TEST(Updates, ActionsReachTheServiceAndReportRefusal) {
     EXPECT_EQ(r.json()["error"], "slot is in trial");
 }
 
+TEST(Updates, TheVersionThatWaitsForTheRebootComesFromTheInstallRecord) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    auto& u = h.istate.updates;
+    u.set_available(true);
+    u.set_phase("awaiting-reboot");
+    u.set_package_id("p1");
+    auto* a = u.add_slots();
+    a->set_name("A");
+    a->set_os_version("2.0.0");
+    a->set_running(true);
+    auto* b = u.add_slots();
+    b->set_name("B");
+    b->set_health("pending-boot");
+    int asked = 0;
+    std::string record =
+        R"({"phase":"awaiting-reboot","package_id":"p1","package_version":"2.1.0"})";
+    h.istate.on_relay = [&](const instr::istate::RelayRequest& in, instr::common::Ack& out) {
+        EXPECT_EQ(in.daemon(), "ota");
+        EXPECT_EQ(in.command().op(), "status");
+        ++asked;
+        out.set_ok(true);
+        out.set_json_payload(record);
+        return grpc::Status::OK;
+    };
+    const auto version_of_b = [&] {
+        const auto r = h.send("GET", "/api/v1/updates/status", admin);
+        EXPECT_EQ(r.status, 200) << r.body;
+        EXPECT_EQ(r.json()["slots"][0]["os_version"], "2.0.0");
+        return r.json()["slots"][1]["os_version"].get<std::string>();
+    };
+    EXPECT_EQ(version_of_b(), "2.1.0");
+    // A record of another package says nothing about the slot.
+    record = R"({"phase":"awaiting-reboot","package_id":"p2","package_version":"3.0.0"})";
+    EXPECT_EQ(version_of_b(), "");
+    h.istate.on_relay = [](const auto&, auto&) {
+        return grpc::Status(grpc::StatusCode::DEADLINE_EXCEEDED, "spoke ota not responsive");
+    };
+    EXPECT_EQ(version_of_b(), "");
+    // What the agent can read itself wins, and a package that is only staged
+    // is not in the slot.
+    h.istate.on_relay = [&](const auto&, auto&) {
+        ++asked;
+        return grpc::Status::OK;
+    };
+    asked = 0;
+    b->set_os_version("2.1.0-agent");
+    EXPECT_EQ(version_of_b(), "2.1.0-agent");
+    b->clear_os_version();
+    u.set_phase("idle");
+    EXPECT_EQ(version_of_b(), "");
+    EXPECT_EQ(asked, 0);
+}
+
 TEST(Updates, AFailedRestartIsReportedAndNotTakenForAnAbsentAgent) {
     Harness h;
     const Client admin = h.boot_admin();

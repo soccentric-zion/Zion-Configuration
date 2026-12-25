@@ -3,16 +3,31 @@
 #include "api.h"
 #include "wc/backup.h"
 #include "wc/crypto.h"
+#include "wc/log.h"
 #include "wc/process.h"
 
 namespace wcd::api::updates {
 namespace {
 
-// What the update service reports; nothing is filled in when it cannot answer.
 // Part of the agent's target_blocked_reason after a restart that did not
 // happen; the other reasons (slot on trial, waiting for a reboot) are normal.
 constexpr const char* kRestartFailed = "could not be restarted";
 
+// The agent cannot read the version of a slot that does not run. The ota daemon
+// knows it for an install that waits for its reboot: it recorded the version
+// when it checked the package. Empty when it does not know.
+std::string waiting_version(const Ctx& c, const std::string& package_id) {
+    try {
+        const Json s = relay_json(c, "ota", "status", Json::object());
+        if (s.value("phase", "") == "awaiting-reboot" && s.value("package_id", "") == package_id)
+            return s.value("package_version", "");
+    } catch (const std::exception& e) {
+        spdlog::warn("cannot read the version of the installed update: {}", e.what());
+    }
+    return "";
+}
+
+// What the update service reports; nothing is filled in when it cannot answer.
 Json status_json(const Ctx& c) {
     instr::istate::UpdateStatus s;
     try {
@@ -25,11 +40,15 @@ Json status_json(const Ctx& c) {
     Json slots = Json::array();
     if (s.available())
         for (const auto& slot : s.slots())
-            slots.push_back({{"name", slot.name()},
-                             {"os_version", slot.os_version()},
-                             {"health", slot.health()},
-                             {"running", slot.running()},
-                             {"next_boot", slot.next_boot()}});
+            slots.push_back(
+                {{"name", slot.name()},
+                 {"os_version", slot.os_version().empty() && !slot.running() &&
+                                        s.phase() == "awaiting-reboot" && !s.package_id().empty()
+                                    ? waiting_version(c, s.package_id())
+                                    : slot.os_version()},
+                 {"health", slot.health()},
+                 {"running", slot.running()},
+                 {"next_boot", slot.next_boot()}});
     return {{"available", s.available()},
             {"error", s.error()},
             {"slots", slots},
