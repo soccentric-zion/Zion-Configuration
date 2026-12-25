@@ -1,5 +1,9 @@
 include(GoogleTest)
 
+find_program(NODE_EXECUTABLE NAMES node nodejs REQUIRED)
+add_test(NAME frontend
+  COMMAND ${NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/frontend/update_status_test.mjs)
+
 function(webconfig_test name library)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

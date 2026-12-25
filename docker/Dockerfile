@@ -25,6 +25,9 @@ RUN git clone --depth 1 --branch ${DROGON_VERSION} --recurse-submodules --shallo
  && cmake --build /tmp/drogon/build \
  && cmake --install /tmp/drogon/build \
  && rm -rf /tmp/drogon
+# Runs the frontend tests only; the frontend itself has no build step.
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs \
+ && rm -rf /var/lib/apt/lists/*
 
 FROM build-env AS build
 WORKDIR /src

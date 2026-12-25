@@ -56,7 +56,7 @@ role-based access. Network changes are provisional until confirmed.
 engine/            C++ library: config store, schema, manifest, users, alerts
 istate/            client of istate, the device service (gRPC over a Unix socket)
 daemon/            webconfigd: Drogon transport, sessions, CSRF, TLS, APIs, SSE, timers
-tests/             GoogleTest suites; `fake_istate.h` is an in-process istate
+tests/             GoogleTest suites, and `frontend/` for Node's test runner; `fake_istate.h` is an in-process istate
 frontend/          vanilla JS
 schemas/           *.schema.json
 board-manifests/   zion.json and the generic.yaml fallback

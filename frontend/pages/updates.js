@@ -8,6 +8,7 @@ import { Card } from '../components/card.js';
 import { Button } from '../components/button.js';
 import { Badge } from '../components/badge.js';
 import { confirmDialog } from '../components/modal.js';
+import { INSTALLING, updateStatus } from '../core/update-status.js';
 
 const POLL_MS = 2000;
 const HEALTH = {
@@ -15,13 +16,6 @@ const HEALTH = {
     'trial': ['On trial', 'warning'],
     'pending-boot': ['Starts at next boot', 'info'],
     'failed': ['Failed', 'destructive'],
-};
-const INSTALLING = {
-    'verifying': 'Checking the signature',
-    'preparing': 'Preparing the standby slot',
-    'writing-rootfs': 'Writing the system',
-    'writing-boot': 'Writing the kernel',
-    'finalizing': 'Finishing',
 };
 const sleep = (ms) => new Promise(resolve => { setTimeout(resolve, ms); });
 const megabytes = (n) => `${(n / 1e6).toFixed(1)} MB`;
@@ -96,7 +90,14 @@ export async function render(api, store) {
     const installBar = Progress('Installation');
 
     const act = async (action, packageId = '') => {
-        await api.post('/api/v1/updates/action', { action, package_id: packageId });
+        try {
+            await api.post('/api/v1/updates/action', { action, package_id: packageId });
+            if (action === 'install') updateStatus.installOrdered();
+        } catch (error) {
+            // No answer in time: the installation may well have started.
+            if (action === 'install' && error.status === 504) updateStatus.installOrdered();
+            throw error;
+        }
         await refresh();
     };
     const restart = async (action, dialog) => {
@@ -199,7 +200,8 @@ export async function render(api, store) {
             }, `Go back to slot ${standby.name}`)) : null);
     }
 
-    function draw(status) {
+    function draw(answer) {
+        const { status, miss } = updateStatus.take(answer);
         if (!status.available) {
             drawn = '';
             mount(slots, el('p', { class: 'row', role: 'status' }, Badge('Unavailable', 'warning'),
@@ -208,7 +210,10 @@ export async function render(api, store) {
             mount(steps, sending ? sendBar.element : null);
             return;
         }
-        mount(slots, status.slots.length ? el('div', { class: 'slots' }, ...status.slots.map(SlotCard))
+        const hint = miss === 'waiting' ? el('p', { class: 'slot-meta', role: 'status' }, 'Waiting for the device. It is busy with the installation; this is the last known state.')
+            : miss === 'lost' ? el('p', { class: 'row', role: 'status' }, Badge('Unavailable', 'warning'),
+                el('span', {}, `The update service has not answered for a while. This is the last known state of the installation. ${answer.error || ''}`)) : null;
+        mount(slots, hint, status.slots.length ? el('div', { class: 'slots' }, ...status.slots.map(SlotCard))
             : el('p', { class: 'not-reported' }, 'The update service reported no slots.'));
         drawSteps(status);
     }

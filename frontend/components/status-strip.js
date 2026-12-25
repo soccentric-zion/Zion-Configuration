@@ -1,10 +1,11 @@
 // Always-visible device status in the top bar: network link, running update
 // slot, active alarms and unsaved edits. Each chip links to the page that
 // explains it. Polled while signed in; a failed read shows as "?" rather
-// than a stale value.
+// than a stale value, except for the slot during an install (update-status.js).
 
 import { el } from '../core/dom.js';
 import { api } from '../core/api.js';
+import { updateStatus } from '../core/update-status.js';
 import { isDirty, onDirtyChange } from '../core/dirty-guard.js';
 
 const POLL_MS = 20000;
@@ -47,7 +48,7 @@ export function StatusStrip() {
     link.node, slot.node, alarms.node, changes.node);
 
   async function poll() {
-    const [network, update, alerts] = await Promise.all([
+    const [network, answer, alerts] = await Promise.all([
       api.get('/api/v1/network').catch(() => null),
       api.get('/api/v1/updates/status').catch(() => null),
       api.get('/api/v1/alerts').catch(() => null),
@@ -60,7 +61,8 @@ export function StatusStrip() {
         up.length ? `Link up on ${up.map(i => i.name).join(', ')}` : 'No network interface has link');
     }
 
-    if (!update || !update.available) slot.set('unknown', 'Slot ?', `The update service is unavailable${update && update.error ? `: ${update.error}` : ''}`);
+    const { status: update, miss } = updateStatus.take(answer || { available: false, slots: [] });
+    if (!update.available || miss === 'lost') slot.set('unknown', 'Slot ?', `The update service is unavailable${answer && answer.error ? `: ${answer.error}` : ''}`);
     else {
       const running = update.slots.find(s => s.running);
       if (!running) slot.set('unknown', 'Slot ?', 'No running slot reported');
