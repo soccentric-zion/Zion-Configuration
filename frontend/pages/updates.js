@@ -102,7 +102,12 @@ export async function render(api, store) {
     const restart = async (action, dialog) => {
         if (!await confirmDialog(dialog)) return;
         await api.post('/api/v1/updates/action', { action, package_id: '' });
-        store.showReconnect();
+        // The service answers before the restart, and that can still fail.
+        const reason = await store.showReconnect(async () => {
+            const status = await api.get('/api/v1/updates/status');
+            return status.restart_failed ? status.detail : '';
+        });
+        if (reason) store.toast(`Not restarted: ${reason}`, 'error');
     };
 
     const file = el('input', { type: 'file', accept: '.swu', class: 'input' });
@@ -150,9 +155,11 @@ export async function render(api, store) {
         const target = standby ? `slot ${standby.name}` : 'the standby slot';
         const into = trial ? `slot ${running.name}` : target; // already done, into the slot that runs now
 
-        mount(steps, el('ol', { class: 'steps' },
+        mount(steps, status.restart_failed ? el('p', { class: 'error-text', role: 'alert' }, `The restart failed: ${status.detail}. The device tries again every minute.`) : null,
+            el('ol', { class: 'steps' },
             Step(mark('send'), 'Send an update file', 'A signed .swu file from this computer. Keep this page open until it has been sent.',
                 sending ? sendBar.element : step === 'send' ? file : null,
+                step === 'send' && status.phase === 'idle' && status.detail && !status.restart_failed ? el('p', { class: 'slot-meta' }, status.detail) : null,
                 failure ? el('p', { class: 'error-text', role: 'alert' }, failure) : null,
                 admin && sending ? Actions(Button({ variant: 'outline', onClick: () => sending && sending.abort() }, 'Stop sending')) : null,
                 admin && !sending && step === 'send' ? Actions(Button({ onClick: send }, 'Send to device')) : null),
@@ -171,6 +178,7 @@ export async function render(api, store) {
                     Button({ variant: 'outline', onClick: () => act('discard', status.package_id) }, 'Delete file'),
                     refused ? null : Button({ onClick: () => act('install', status.package_id) }, status.phase === 'failed' ? 'Try again' : 'Install')) : null),
             Step(mark('reboot'), `Reboot into ${into}`, 'The device is away for a minute or two. This page waits for it; sign in again afterwards.',
+                written && status.detail && !status.restart_failed ? el('p', { class: 'slot-meta' }, status.detail) : null,
                 admin && written ? Actions(Button({
                     onClick: () => restart('reboot', { title: 'Reboot into the new system?', description: 'Everything the device does stops until it is back.', confirmLabel: 'Reboot now' }),
                 }, 'Reboot now')) : null),

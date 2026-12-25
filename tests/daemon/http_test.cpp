@@ -520,7 +520,7 @@ TEST(Updates, StatusIsWhatTheServiceReportsAndNeverInvented) {
     auto r = h.send("GET", "/api/v1/updates/status", admin);
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json(), wc::parse_json(R"({"available":true,"error":"","phase":"writing-rootfs",
-        "percent":40,"package_id":"p1","detail":"","slots":[{"name":"B","os_version":"2.1.0",
+        "percent":40,"package_id":"p1","detail":"","restart_failed":false,"slots":[{"name":"B","os_version":"2.1.0",
         "health":"trial","running":true,"next_boot":false}]})"));
     u.set_available(false);
     u.set_error("OTA agent unreachable");
@@ -563,6 +563,34 @@ TEST(Updates, ActionsReachTheServiceAndReportRefusal) {
     const auto r = act(admin, "install");
     EXPECT_EQ(r.status, 422);
     EXPECT_EQ(r.json()["error"], "slot is in trial");
+}
+
+TEST(Updates, AFailedRestartIsReportedAndNotTakenForAnAbsentAgent) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    const std::string why =
+        "the device could not be restarted (systemctl exited with status 1); restart it by hand";
+    auto& u = h.istate.updates;
+    u.set_available(true);
+    u.set_phase("awaiting-reboot");
+    u.set_detail("an installed update is waiting for a reboot");
+    auto r = h.send("GET", "/api/v1/updates/status", admin);
+    EXPECT_EQ(r.json()["restart_failed"], false) << r.body;
+    u.set_detail(why);
+    r = h.send("GET", "/api/v1/updates/status", admin);
+    EXPECT_EQ(r.json()["restart_failed"], true) << r.body;
+    EXPECT_EQ(r.json()["detail"], why);
+    h.istate.on_update_action = [&](const instr::istate::UpdateActionRequest&,
+                                    instr::common::Ack& out) {
+        out.set_ok(false);
+        out.set_code("unavailable");
+        out.set_message("OTA agent unreachable: [1019] " + why);
+        return grpc::Status::OK;
+    };
+    r = h.send("POST", "/api/v1/updates/action", admin,
+               Json{{"action", "reboot"}, {"package_id", ""}});
+    EXPECT_EQ(r.status, 422) << r.body;
+    EXPECT_EQ(r.json()["error"], why);
 }
 
 namespace {

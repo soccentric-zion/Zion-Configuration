@@ -9,6 +9,10 @@ namespace wcd::api::updates {
 namespace {
 
 // What the update service reports; nothing is filled in when it cannot answer.
+// Part of the agent's target_blocked_reason after a restart that did not
+// happen; the other reasons (slot on trial, waiting for a reboot) are normal.
+constexpr const char* kRestartFailed = "could not be restarted";
+
 Json status_json(const Ctx& c) {
     instr::istate::UpdateStatus s;
     try {
@@ -26,9 +30,24 @@ Json status_json(const Ctx& c) {
                              {"health", slot.health()},
                              {"running", slot.running()},
                              {"next_boot", slot.next_boot()}});
-    return {{"available", s.available()}, {"error", s.error()},     {"slots", slots},
-            {"phase", s.phase()},         {"percent", s.percent()}, {"package_id", s.package_id()},
-            {"detail", s.detail()}};
+    return {{"available", s.available()},
+            {"error", s.error()},
+            {"slots", slots},
+            {"phase", s.phase()},
+            {"percent", s.percent()},
+            {"package_id", s.package_id()},
+            {"detail", s.detail()},
+            {"restart_failed", s.detail().find(kRestartFailed) != std::string::npos}};
+}
+
+// The agent's own words for a failed restart. On the way here its answer is
+// taken for an agent that is away and gets "OTA agent unreachable:" in front.
+std::string refusal(const instr::common::Ack& ack) {
+    static const std::string code = "[1019] ";
+    const std::string& m = ack.message();
+    if (m.empty()) return "the update service refused: " + ack.code();
+    const auto at = m.find(code);
+    return at == std::string::npos ? m : m.substr(at + code.size());
 }
 
 Json member_or_null(const Json& j, const char* key) {
@@ -62,9 +81,7 @@ Response action(Ctx& c) {
     if (std::find(known.begin(), known.end(), f[0]) == known.end())
         throw ApiError::bad_request("unknown update action");
     const auto ack = c.app.istate->update_action(f[0], f[1], c.user);
-    if (!ack.ok())
-        throw ApiError::engine(ack.message().empty() ? "the update service refused: " + ack.code()
-                                                     : ack.message());
+    if (!ack.ok()) throw ApiError::engine(refusal(ack));
     c.audit("updates." + f[0], f[1]);
     return json_response({{"ok", true}});
 }

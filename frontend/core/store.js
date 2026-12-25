@@ -150,8 +150,11 @@ export const Store = {
   // Reconnect overlay: wait until the device has gone away and answers again.
   // Right after a reboot request it still answers for a few seconds.
   _reconnecting: false,
-  async showReconnect() {
-    if (this._reconnecting) return;
+  // Waits until the device has been away and is back. While it still answers,
+  // `problem` may return why it does not restart. That reason ends the waiting
+  // and is returned; it is empty when the device did restart.
+  async showReconnect(problem = async () => '') {
+    if (this._reconnecting) return '';
     this._reconnecting = true;
     const overlay = document.getElementById('reconnect');
     const slow = document.getElementById('reconnect-slow');
@@ -159,18 +162,25 @@ export const Store = {
     slow.hidden = true;
     const began = Date.now();
     let away = false;
+    let reason = '';
     for (;;) {
       await new Promise(resolve => { setTimeout(resolve, 2000); });
       try {
         // A device that is down often leaves requests hanging instead of failing.
         const res = await fetch('/api/v1/auth/whoami', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
-        if (res.ok && (away || Date.now() - began > 90000)) break;
+        if (res.ok && away) break;
+        if (res.ok) {
+          reason = await problem().catch(() => '');
+          if (!reason && Date.now() - began > 90000) reason = 'The device still answers and has not restarted.';
+          if (reason) break;
+        }
       } catch (_) { away = true; }
       slow.hidden = Date.now() - began < 180000;
     }
     overlay.hidden = true;
     this._reconnecting = false;
     if (this._onReconnected) this._onReconnected();
+    return reason;
   },
   onReconnected(fn) { this._onReconnected = fn; },
 
