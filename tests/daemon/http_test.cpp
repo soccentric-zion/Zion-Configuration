@@ -9,6 +9,7 @@
 
 #include "harness.h"
 #include "tls.h"
+#include "wc/sqlite.h"
 
 using test::add_user;
 using test::Client;
@@ -876,11 +877,56 @@ TEST(FactoryReset, SettingsResetKeepsTheAccounts) {
     const Client admin = h.boot_admin();
     const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
                           Json{{"confirm", "RESET"}, {"mode", "settings"}});
-    EXPECT_EQ(r.json()["restarting"], false) << r.body;
+    EXPECT_EQ(r.json()["restarting"], true) << r.body;
     ASSERT_EQ(h.istate.resets.size(), 1u);
     EXPECT_FALSE(h.istate.resets[0].factory());
     EXPECT_EQ(h.app->state().load_users().users.size(), 1u);
     EXPECT_EQ(h.send("GET", "/api/v1/system", admin).status, 401);
+}
+
+TEST(FactoryReset, NothingIsErasedWhenTheDeviceRefusesOrIsAway) {
+    Harness h;
+    test::put(h.data("cert.pem"), "FAKE CERT PEM");
+    test::put(h.data("key.pem"), "FAKE KEY PEM");
+    test::put(h.data("certs/ca.pem"), "FAKE CA PEM");
+    h.app->state().alert_history().record({"t=1", "hot", wc::AlertState::Fired, 90.0});
+    const Client admin = h.boot_admin();
+    const auto rows = [&](const char* table) {
+        wc::sql::Connection conn(h.data("config.db"));
+        auto q = conn.prepare(std::string("SELECT COUNT(*) FROM ") + table);
+        return q.step() ? q.integer(0) : -1;
+    };
+    ASSERT_EQ(h.send("GET", "/api/v1/system", admin).status, 200);
+    const auto audited = rows("audit_entries");
+    ASSERT_GT(audited, 0);
+    const auto untouched = [&](const std::string& when) {
+        EXPECT_EQ(rows("users"), 1) << when;
+        EXPECT_EQ(rows("config_state"), 1) << when;
+        EXPECT_EQ(rows("alert_history"), 1) << when;
+        EXPECT_GE(rows("audit_entries"), audited) << when;
+        for (const char* f : {"cert.pem", "key.pem", "certs/ca.pem"})
+            EXPECT_TRUE(wc::fs::exists(h.data(f))) << when << f;
+        EXPECT_EQ(h.send("GET", "/api/v1/auth/whoami", admin).status, 200) << when;
+    };
+    h.istate.on_reset = [](const auto&, auto& out) {
+        out.set_ok(false);
+        out.set_message("an update is being installed");
+        return grpc::Status::OK;
+    };
+    for (const std::string mode : {"settings", "settings+users"}) {
+        const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
+                              Json{{"confirm", "RESET"}, {"mode", mode}});
+        EXPECT_EQ(r.status, 409) << r.body;
+        EXPECT_TRUE(has(r.body, "an update is being installed")) << r.body;
+        untouched(mode + " refused ");
+    }
+    h.istate.stop();
+    for (const std::string mode : {"settings", "settings+users"}) {
+        const auto r = h.send("POST", "/api/v1/system/factory-reset", admin,
+                              Json{{"confirm", "RESET"}, {"mode", mode}});
+        EXPECT_EQ(r.status, 503) << r.body;
+        untouched(mode + " away ");
+    }
 }
 
 TEST(FactoryReset, WipesCertsAndAlertHistory) {
@@ -919,6 +965,7 @@ TEST(FactoryReset, ReportsPartialFailureOnBrokenDatabase) {
     ASSERT_EQ(r.status, 200) << r.body;
     EXPECT_EQ(r.json()["factory_reset"], false);
     EXPECT_EQ(r.json()["partial"], true);
+    EXPECT_EQ(r.json()["restarting"], true);
     EXPECT_TRUE(has(r.json()["errors"].dump(), "config.db")) << r.body;
 }
 

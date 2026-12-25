@@ -99,6 +99,18 @@ more tries. The file is deleted once the administrator exists. Without the file
 the daemon refuses to create an administrator. After a
 factory reset the device makes a new code.
 
+## Reset
+
+`POST /api/v1/system/factory-reset` with `{"confirm":"RESET","mode":...}` orders
+the reset through istate, which restarts the device and clears it while it
+starts. The answer means "ordered"; the outcome is known only after the restart.
+If istate refuses or is away, nothing is erased.
+
+| Mode | Erased | Kept |
+|---|---|---|
+| `settings` (system reset) | device settings, state and logs; settings, audit log, alert history and certificate of this service | accounts, pairing with HQ, WireGuard keys, backups |
+| `settings+users` (factory reset) | all of it, accounts, pairing and backups included | identity of the device |
+
 ## Device settings
 
 `GET /api/v1/settings` returns the settings istate holds (network, DNS, Wi-Fi,

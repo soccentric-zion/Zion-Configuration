@@ -174,7 +174,8 @@ Response factory_reset(Ctx& c) {
         throw ApiError::bad_request("mode must be settings|settings+users");
 
     // The device first: if it cannot do it, nothing is erased and the reset
-    // can be repeated.
+    // can be repeated. "ok" means ordered: istate restarts the device in a few
+    // seconds and the rest is cleared while it starts.
     const bool everything = mode == "settings+users";
     const auto reset =
         everything ? c.app.istate->factory_reset(c.user) : c.app.istate->reset(c.user);
@@ -183,19 +184,20 @@ Response factory_reset(Ctx& c) {
         throw ApiError(409, "the device refused the reset: " + reset.message());
     }
     if (everything) {
-        // The device restarts now and empties our data directory, accounts
-        // included, before this service starts again.
+        // That empties our data directory too, accounts included.
         c.app.sessions.clear();
         return json_response({{"factory_reset", true}, {"mode", mode}, {"restarting", true}});
     }
+    // A system reset leaves our data directory alone because the accounts are
+    // in it, so the settings and logs of this service are ours to clear.
     const auto dir = c.root().webconfig_dir();
     std::vector<std::string> failures;
     if (wc::fs::exists(dir)) {
         const auto database = dir / "config.db";
         try {
             wc::sql::Connection conn(database);
-            for (const char* q : {"DELETE FROM config_state", "DELETE FROM audit_entries",
-                                  "DELETE FROM alert_history"})
+            for (const char* q : {"DELETE FROM config_state", "DELETE FROM config_state_backup",
+                                  "DELETE FROM audit_entries", "DELETE FROM alert_history"})
                 exec_best_effort(conn, q, failures);
         } catch (const wc::sql::Error& e) {
             failures.push_back(std::string("could not open config.db: ") + e.what());
@@ -205,15 +207,18 @@ Response factory_reset(Ctx& c) {
             remove_best_effort(dir / name, false, failures);
         remove_best_effort(dir / "certs", true, failures);
     }
+    c.app.sessions.clear();
     if (!failures.empty()) {
         c.audit("system.factory-reset", mode + ": incomplete");
-        return json_response(
-            {{"factory_reset", false}, {"mode", mode}, {"partial", true}, {"errors", failures}});
+        return json_response({{"factory_reset", false},
+                              {"mode", mode},
+                              {"restarting", true},
+                              {"partial", true},
+                              {"errors", failures}});
     }
-    c.app.sessions.clear();
     // The reset empties the audit log; this entry starts the new one.
     c.audit("system.factory-reset", mode);
-    return json_response({{"factory_reset", true}, {"mode", mode}, {"restarting", false}});
+    return json_response({{"factory_reset", true}, {"mode", mode}, {"restarting", true}});
 }
 
 Response list_users(Ctx& c) {
