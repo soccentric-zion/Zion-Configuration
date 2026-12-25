@@ -209,8 +209,43 @@ sql::Connection open_history(const fs::path& path) {
 }  // namespace
 
 void AlertHistory::record(const AlertEvent& event) const {
+    const std::lock_guard disk(disk_);
+    {
+        const std::lock_guard lock(mu_);
+        if (events_) {
+            events_->push_back(event);
+            if (events_->size() > max_entries_)
+                events_->erase(events_->begin(),
+                               events_->end() - static_cast<std::ptrdiff_t>(max_entries_));
+        }
+    }
+    store(event);
+}
+
+std::vector<AlertEvent> AlertHistory::read_all() const {
+    const auto known = [&] {
+        const std::lock_guard lock(mu_);
+        return events_;
+    };
+    if (auto events = known()) return *std::move(events);
+    const std::lock_guard disk(disk_);
+    if (auto events = known()) return *std::move(events);
+    auto events = read_disk();
+    const std::lock_guard lock(mu_);
+    events_ = events;
+    return events;
+}
+
+void AlertHistory::forget() const {
+    const std::lock_guard disk(disk_);
+    const std::lock_guard lock(mu_);
+    events_.reset();
+}
+
+void AlertHistory::store(const AlertEvent& event) const {
     if (is_sqlite()) {
         auto conn = open_history(path_);
+        conn.exec("PRAGMA synchronous = NORMAL;");  // the last events may be lost
         // `state` is stored JSON-quoted, as the previous implementation did.
         conn.prepare(
                 "INSERT INTO alert_history (ts, rule_id, state, value) VALUES (?1, ?2, ?3, ?4)")
@@ -241,7 +276,7 @@ void AlertHistory::record(const AlertEvent& event) const {
     write_file(path_, text);
 }
 
-std::vector<AlertEvent> AlertHistory::read_all() const {
+std::vector<AlertEvent> AlertHistory::read_disk() const {
     if (!is_sqlite()) return read_lines();
     auto conn = open_history(path_);
     auto st = conn.prepare("SELECT ts, rule_id, state, value FROM alert_history ORDER BY id");

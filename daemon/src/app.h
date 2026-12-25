@@ -17,6 +17,7 @@
 #include "wc/manifest.h"
 #include "wc/process.h"
 #include "wc/schema.h"
+#include "wc/sqlite.h"
 #include "wc/store.h"
 #include "wc/users.h"
 
@@ -81,6 +82,10 @@ struct AppState {
     wc::Schema schema = wc::Schema::permissive();
     wc::BoardManifest manifest;
     std::unique_ptr<wc::AuditLog> audit;
+    std::unique_ptr<wc::AlertHistory> history;
+    // Never used, only kept open: SQLite writes to the disk and deletes the
+    // files of its journal whenever the last connection closes.
+    std::unique_ptr<wc::sql::Connection> database;
     wc::AlertEngine alert_engine;              // used only by the alert timer
     std::unique_ptr<wc::IstateClient> istate;  // the device service; connects on use
     std::unique_ptr<Settings> settings;        // device settings, through istate
@@ -91,11 +96,18 @@ struct AppState {
     Sessions sessions;
     std::atomic<int> sse_connections{0};
 
-    wc::UserStore load_users() const { return wc::UserStore::load(users_path); }
-    void save_users(const wc::UserStore& s) const { s.save(users_path); }
-    wc::AlertHistory alert_history() const {
-        return {engine->sysroot.webconfig_dir() / "config.db", 1000};
-    }
+    // From memory, except the first time. A saved change is on the disk and is
+    // what every later load returns.
+    wc::UserStore load_users() const;
+    void save_users(const wc::UserStore& s) const;
+    const wc::AlertHistory& alert_history() const { return *history; }
+
+private:
+    std::optional<wc::UserStore> known_users() const;
+    void set_known_users(std::optional<wc::UserStore> s) const;
+    mutable std::mutex users_disk_;  // held while reading or changing the file
+    mutable std::mutex users_mu_;    // guards `users_`, never held during disk access
+    mutable std::optional<wc::UserStore> users_;
 };
 
 std::unique_ptr<AppState> build_state(const wc::Sysroot& root);

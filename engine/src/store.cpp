@@ -83,24 +83,46 @@ void from_json(const Json& j, ConfigFile& v) {
     field(j, "config", v.config);
 }
 
+std::optional<ConfigFile> ConfigStore::current() const {
+    const std::lock_guard lock(shared_->mu);
+    return shared_->current;
+}
+
+void ConfigStore::set_current(std::optional<ConfigFile> file) const {
+    const std::lock_guard lock(shared_->mu);
+    shared_->current = std::move(file);
+}
+
+void ConfigStore::forget() const {
+    const std::lock_guard lock(shared_->disk);
+    set_current(std::nullopt);
+}
+
 ConfigFile ConfigStore::load() const {
-    return guarded([&] {
+    if (auto file = current()) return *std::move(file);
+    const std::lock_guard lock(shared_->disk);
+    return read();
+}
+
+ConfigFile ConfigStore::read() const {
+    if (auto known = current()) return *std::move(known);
+    ConfigFile file = guarded([&] {
         make_dirs(sysroot_.webconfig_dir());
         sql::Connection conn(file_path());
         conn.exec(kInit);
         auto row = read_row(conn, "config_state");
         if (!row) {
-            ConfigFile file;
+            ConfigFile fresh;
             const auto legacy = sysroot_.webconfig_dir() / "config.json";
             if (fs::exists(legacy)) {
                 spdlog::info("importing legacy JSON config {} into SQLite", legacy.string());
-                file = parse_as<ConfigFile>(parse_json(read_file(legacy)));
+                fresh = parse_as<ConfigFile>(parse_json(read_file(legacy)));
             } else {
                 spdlog::info("no live config found — seeding defaults from board YAML layer");
-                file.config = defaults_;
+                fresh.config = defaults_;
             }
-            write_row(conn, file);
-            return file;
+            write_row(conn, fresh);
+            return fresh;
         }
         if (row->schema_version > kConfigSchemaVersion) {
             const std::string m = "file=" + std::to_string(row->schema_version) +
@@ -114,6 +136,8 @@ ConfigFile ConfigStore::load() const {
         }
         return *row;
     });
+    set_current(file);
+    return file;
 }
 
 void ConfigStore::check(const ConfigFile& file) const {
@@ -123,22 +147,34 @@ void ConfigStore::check(const ConfigFile& file) const {
     });
 }
 
+void ConfigStore::write(const ConfigFile& file) const {
+    check(file);
+    try {
+        guarded([&] {
+            make_dirs(sysroot_.webconfig_dir());
+            sql::Connection conn(file_path());
+            conn.exec(kInit);
+            write_row(conn, file);
+            return 0;
+        });
+    } catch (const StoreError&) {
+        set_current(std::nullopt);  // a failed commit may still have reached the disk
+        throw;
+    }
+    set_current(file);
+    spdlog::info("config committed to SQLite");
+}
+
 void ConfigStore::commit(const ConfigFile& file) const {
-    guarded([&] {
-        schema_.validate(file.config);
-        make_dirs(sysroot_.webconfig_dir());
-        sql::Connection conn(file_path());
-        conn.exec(kInit);
-        write_row(conn, file);
-        spdlog::info("config committed to SQLite");
-        return 0;
-    });
+    const std::lock_guard lock(shared_->disk);
+    write(file);
 }
 
 ConfigFile ConfigStore::update(const std::function<void(Config&)>& f) const {
-    ConfigFile file = load();
+    const std::lock_guard lock(shared_->disk);
+    ConfigFile file = read();
     f(file.config);
-    commit(file);
+    write(file);
     return file;
 }
 
@@ -152,6 +188,8 @@ std::optional<ConfigFile> ConfigStore::load_backup() const {
 }
 
 std::vector<std::string> ConfigStore::drop_moved() const {
+    const std::lock_guard lock(shared_->disk);
+    set_current(std::nullopt);
     return guarded([&] {
         std::vector<std::string> moved;
         if (!fs::exists(file_path())) return moved;

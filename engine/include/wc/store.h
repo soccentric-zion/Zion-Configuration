@@ -2,6 +2,8 @@
 // with a one-step backup row.
 #pragma once
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -35,6 +37,8 @@ struct ConfigFile {
 void to_json(Json& j, const ConfigFile& v);
 void from_json(const Json& j, ConfigFile& v);
 
+// Thread-safe. Reads come from memory: while an update fills the card, the disk
+// can take many seconds. Copies share that memory.
 class ConfigStore {
 public:
     ConfigStore(Sysroot sysroot, Schema schema, Config defaults = {})
@@ -46,6 +50,7 @@ public:
     void check(const ConfigFile& file) const;   // throws if commit would refuse it
     void commit(const ConfigFile& file) const;  // validates first
     ConfigFile update(const std::function<void(Config&)>& f) const;
+    void forget() const;  // the database was changed by others: read it again
     std::optional<ConfigFile> load_backup() const;
     // Removes the settings that moved to istate from the database, including
     // the passwords among them. Returns what was removed.
@@ -53,6 +58,18 @@ public:
     fs::path file_path() const { return sysroot_.webconfig_dir() / "config.db"; }
 
 private:
+    struct Shared {
+        std::mutex disk;  // held while reading or changing the database
+        std::mutex mu;    // guards `current`, never held during disk access
+        std::optional<ConfigFile> current;
+    };
+    std::optional<ConfigFile> current() const;
+    void set_current(std::optional<ConfigFile> file) const;
+    // With shared_->disk held.
+    ConfigFile read() const;
+    void write(const ConfigFile& file) const;
+
+    std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
     Sysroot sysroot_;
     Schema schema_;
     Config defaults_;

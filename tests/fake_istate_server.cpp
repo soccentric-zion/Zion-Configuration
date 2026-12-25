@@ -1,6 +1,7 @@
 // A stand-in for istate as its own process, for tests that need the real daemon
 // or a browser. Prints its socket path. Pairing tokens named after an error code
-// fail with it; an update moves through its phases with time.
+// fail with it; an update moves through its phases with time. While the file
+// $FAKE_ISTATE_SLOW exists, the update status takes 3 s.
 #include <iostream>
 
 #include "fake_istate.h"
@@ -21,6 +22,7 @@ int main() {
     hub.updates.set_available(true);
     hub.updates.set_phase("idle");
     set_slots(false, "confirmed", "");
+    hub.configs["networkd"] = "{interfaces: [], dns: {servers: []}}";
     hub.hq.set_state("unpaired");
     hub.on_pair = [&hub](const instr::istate::PairHqRequest& in, instr::istate::PairHqReply& out) {
         if (in.pairing_token() != "good") {
@@ -48,7 +50,10 @@ int main() {
         }
         return Status::OK;
     };
+    const char* slow = std::getenv("FAKE_ISTATE_SLOW");
     hub.before = [&](const std::string& method) {
+        if (slow && method == "GetUpdateStatus" && wc::fs::exists(slow))
+            std::this_thread::sleep_for(std::chrono::seconds(3));
         const std::lock_guard lock(hub.mu);
         if (method != "GetUpdateStatus" || hub.updates.phase() != "writing-rootfs")
             return Status::OK;

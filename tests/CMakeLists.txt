@@ -32,4 +32,13 @@ if(TARGET webconfigd)
   add_test(NAME transport
     COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/transport_test.sh $<TARGET_FILE:webconfigd> ${PROJECT_SOURCE_DIR}
       $<TARGET_FILE:fake_istate_server>)
+
+  enable_language(C)
+  add_library(slow_disk MODULE slow_disk.c)
+  target_link_libraries(slow_disk PRIVATE ${CMAKE_DL_LIBS})
+  # Without the sanitizers: it is loaded before their runtime.
+  set_target_properties(slow_disk PROPERTIES COMPILE_OPTIONS "" LINK_OPTIONS "")
+  add_test(NAME slow_disk
+    COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/slow_disk_test.sh $<TARGET_FILE:webconfigd> ${PROJECT_SOURCE_DIR}
+      $<TARGET_FILE:fake_istate_server> $<TARGET_FILE:slow_disk>)
 endif()

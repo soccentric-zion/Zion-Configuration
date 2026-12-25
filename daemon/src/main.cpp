@@ -6,7 +6,9 @@
 
 #include <cstdlib>
 
+#include <spdlog/async.h>
 #include <spdlog/cfg/helpers.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 
 #include "server.h"
 #include "tls.h"
@@ -59,6 +61,12 @@ int main() {
     // Left alone, glibc raises this threshold and keeps them resident.
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
     mallopt(M_ARENA_MAX, 2);
+    // A request must not wait for the journal, which can wait for a busy card.
+    // When the queue is full the oldest messages are lost.
+    auto log_writer = std::make_shared<spdlog::details::thread_pool>(1024, 1);
+    spdlog::set_default_logger(std::make_shared<spdlog::async_logger>(
+        "", std::make_shared<spdlog::sinks::stdout_color_sink_mt>(), log_writer,
+        spdlog::async_overflow_policy::overrun_oldest));
     // RUST_LOG is still honoured so existing device environment files keep working.
     spdlog::cfg::helpers::load_levels(env_or("RUST_LOG", env_or("WEBCONFIG_LOG", "info")));
     try {
@@ -86,6 +94,7 @@ int main() {
         wcd::serve(app, options);
         // Background threads still refer to `app`; end the process without
         // running destructors under them. SQLite commits are already durable.
+        log_writer.reset();  // writes what is queued
         std::_Exit(0);
     } catch (const std::exception& e) {
         spdlog::critical("startup failed: {}", e.what());

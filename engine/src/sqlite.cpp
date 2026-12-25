@@ -15,6 +15,8 @@ Connection::Connection(const fs::path& path) {
     if (rc != SQLITE_OK) throw Error(raw ? sqlite3_errmsg(raw) : "cannot open database");
     // The daemon opens one connection per operation from several threads.
     sqlite3_busy_timeout(raw, 5000);
+    // What was answered as stored survives a power cut.
+    exec("PRAGMA synchronous = FULL;");
 }
 
 void Connection::exec(const std::string& script) {

@@ -57,6 +57,7 @@ TEST(Store, RejectsOtherSchemaVersions) {
     for (const auto& [version, kind] : {std::pair{0, wc::StoreError::Kind::Migration},
                                         std::pair{99, wc::StoreError::Kind::Version}}) {
         set_version(store, version);
+        store.forget();
         try {
             store.load();
             FAIL() << "version " << version << " accepted";

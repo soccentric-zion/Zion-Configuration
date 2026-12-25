@@ -99,6 +99,18 @@ more tries. The file is deleted once the administrator exists. Without the file
 the daemon refuses to create an administrator. After a
 factory reset the device makes a new code.
 
+## Reads and the disk
+
+While an update is written, one file operation on `/pst` can take a second. A
+request that only reads therefore does not use it: settings, accounts and alert
+history are answered from memory, and `config.db` stays open. Reads run in
+parallel, so one that waits for istate holds up no other. A change is answered
+only once it is on the disk (`synchronous = FULL`), its audit entry included;
+only the last alert events may be lost in a power cut. The audit log page and
+the diagnostics file do read the disk. When the journal does not keep up, the
+oldest log messages are dropped. `tests/slow_disk_test.sh` checks this with the
+real daemon.
+
 ## Reset
 
 `POST /api/v1/system/factory-reset` with `{"confirm":"RESET","mode":...}` orders

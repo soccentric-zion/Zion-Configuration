@@ -92,11 +92,17 @@ bool plain_port_free(std::uint16_t port) {
 
 void serve(App& app, const ServerOptions& options) {
     auto& server = drogon::app();
-    // API work runs one request at a time off the network loop; password checks,
-    // which sleep for the back-off, pairing, which waits for HQ, and device
-    // settings, which wait until they are applied, get their own threads.
-    static trantor::ConcurrentTaskQueue api_queue(1, "api");
+    // Requests run off the network loop. Changes run one at a time, except
+    // password checks, which sleep for the back-off, pairing, which waits for
+    // HQ, and device settings, which wait until they are applied. Reads run in
+    // parallel: one that waits for the device service holds up no other. The
+    // session check has its own thread, and so have the files of the UI, which
+    // come from the disk.
+    static trantor::ConcurrentTaskQueue change_queue(1, "change");
     static trantor::ConcurrentTaskQueue slow_queue(4, "slow");
+    static trantor::ConcurrentTaskQueue read_queue(8, "read");
+    static trantor::ConcurrentTaskQueue session_queue(1, "session");
+    static trantor::ConcurrentTaskQueue file_queue(2, "files");
     // A piece of an update waits here until istate has taken the one before.
     static trantor::ConcurrentTaskQueue upload_queue(1, "upload");
 
@@ -130,11 +136,17 @@ void serve(App& app, const ServerOptions& options) {
     });
 
     const auto handler = [&app](const HttpRequestPtr& req, Callback&& done) {
-        const bool slow = req->path() == "/api/v1/auth/login" || req->path() == "/api/v1/hq/pair" ||
-                          req->path().rfind("/api/v1/settings", 0) == 0;
-        const bool piece =
-            req->method() == drogon::Put && req->path().rfind("/api/v1/updates/upload/", 0) == 0;
-        auto& queue = piece ? upload_queue : slow ? slow_queue : api_queue;
+        const std::string& path = req->path();
+        const auto under = [&path](const char* prefix) { return path.rfind(prefix, 0) == 0; };
+        const bool read = req->method() == drogon::Get || req->method() == drogon::Head;
+        auto& queue =
+            !under("/api/")                                                    ? file_queue
+            : path == "/api/v1/auth/whoami" || path == "/api/v1/auth/logout"   ? session_queue
+            : read                                                             ? read_queue
+            : req->method() == drogon::Put && under("/api/v1/updates/upload/") ? upload_queue
+            : path == "/api/v1/auth/login" || path == "/api/v1/hq/pair" || under("/api/v1/settings")
+                ? slow_queue
+                : change_queue;
         queue.runTaskInQueue(
             [&app, req, done = std::move(done)] { done(convert(app, app.handle(convert(req)))); });
     };

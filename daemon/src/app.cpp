@@ -281,7 +281,7 @@ Response whoami(Ctx& c) {
                           {"role", session ? Json(session->role) : Json(nullptr)},
                           {"csrf", csrf_token(session ? id : std::string(kAnonymousSession))},
                           {"first_boot", first_boot},
-                          {"setup_code_available", c.app.setup_code->available()}});
+                          {"setup_code_available", first_boot && c.app.setup_code->available()}});
 }
 
 Response first_boot(Ctx& c) {
@@ -565,6 +565,36 @@ void LoginThrottle::record_success(const std::string& username) {
     attempts_.erase(username);
 }
 
+std::optional<wc::UserStore> AppState::known_users() const {
+    const std::lock_guard lock(users_mu_);
+    return users_;
+}
+
+void AppState::set_known_users(std::optional<wc::UserStore> s) const {
+    const std::lock_guard lock(users_mu_);
+    users_ = std::move(s);
+}
+
+wc::UserStore AppState::load_users() const {
+    if (auto s = known_users()) return *std::move(s);
+    const std::lock_guard disk(users_disk_);
+    if (auto s = known_users()) return *std::move(s);
+    auto s = wc::UserStore::load(users_path);
+    set_known_users(s);
+    return s;
+}
+
+void AppState::save_users(const wc::UserStore& s) const {
+    const std::lock_guard disk(users_disk_);
+    try {
+        s.save(users_path);
+    } catch (const wc::UserError&) {
+        set_known_users(std::nullopt);  // a failed commit may still have reached the disk
+        throw;
+    }
+    set_known_users(s);
+}
+
 std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
     const auto share = root.share_dir();
     const auto dir = root.webconfig_dir();
@@ -620,6 +650,16 @@ std::unique_ptr<AppState> build_state(const wc::Sysroot& root) {
         }
     } catch (const std::exception& e) {
         spdlog::error("cannot remove settings of an older version: {}", e.what());
+    }
+    state->history = std::make_unique<wc::AlertHistory>(dir / "config.db", 1000);
+    try {
+        state->database = std::make_unique<wc::sql::Connection>(dir / "config.db");
+        state->database->exec("PRAGMA journal_mode = WAL; SELECT COUNT(*) FROM sqlite_master;");
+        // Into memory now, so that no request has to.
+        state->engine->load();
+        state->history->read_all();
+    } catch (const std::exception& e) {
+        spdlog::error("cannot read config.db: {}", e.what());
     }
     const char* socket = std::getenv("WEBCONFIG_ISTATE_SOCKET");
     state->istate = std::make_unique<wc::IstateClient>(
@@ -717,7 +757,7 @@ void App::alert_tick(std::uint64_t now) {
     } catch (const wc::StoreError&) {
         return;
     }
-    const auto history = app.alert_history();
+    const auto& history = app.alert_history();
     const auto record = [&](const wc::AlertEvent& e) {
         spdlog::info("alert {} {}", e.rule_id, wc::Json(e.state).dump());
         try {

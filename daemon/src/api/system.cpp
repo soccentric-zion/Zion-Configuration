@@ -206,6 +206,8 @@ Response factory_reset(Ctx& c) {
                                  "cert.pem", "key.pem"})
             remove_best_effort(dir / name, false, failures);
         remove_best_effort(dir / "certs", true, failures);
+        c.engine().store.forget();
+        c.app.alert_history().forget();
     }
     c.app.sessions.clear();
     if (!failures.empty()) {

@@ -1,6 +1,7 @@
 // The HTTP API end to end, without a socket.
 #include <fcntl.h>
 #include <sqlite3.h>
+#include <sys/inotify.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -563,6 +564,66 @@ TEST(Updates, ActionsReachTheServiceAndReportRefusal) {
     const auto r = act(admin, "install");
     EXPECT_EQ(r.status, 422);
     EXPECT_EQ(r.json()["error"], "slot is in trial");
+}
+
+// The pages poll while an update fills the card that holds the data directory;
+// a request that creates or deletes files there waits for all of that.
+TEST(Auth, ASignedInRequestLeavesTheDataDirectoryAlone) {
+    Harness h;
+    h.istate.updates.set_available(true);
+    const Client admin = h.boot_admin();
+    ASSERT_EQ(h.send("GET", "/api/v1/updates/status", admin).status, 200);
+    const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    ASSERT_GE(fd, 0);
+    ASSERT_GE(inotify_add_watch(fd, h.data("").c_str(),
+                                IN_CREATE | IN_DELETE | IN_MODIFY | IN_MOVE | IN_ATTRIB | IN_OPEN),
+              0);
+    EXPECT_EQ(h.send("GET", "/api/v1/updates/status", admin).status, 200);
+    alignas(inotify_event) char buffer[8192];
+    const auto n = ::read(fd, buffer, sizeof buffer);
+    ::close(fd);
+    std::string seen;
+    for (ssize_t at = 0; at < n;) {
+        const auto* e = reinterpret_cast<const inotify_event*>(buffer + at);
+        seen += std::string(e->len ? e->name : "?") + ":" + std::to_string(e->mask) + " ";
+        at += static_cast<ssize_t>(sizeof(inotify_event) + e->len);
+    }
+    EXPECT_EQ(seen, "");
+}
+
+TEST(Auth, ReadsRunBesideChangesAndARoleChangeEndsTheSessionAtOnce) {
+    Harness h;
+    const Client admin = h.boot_admin();
+    std::atomic<bool> done{false};
+    std::atomic<int> wrong{0};
+    std::vector<std::thread> readers;
+    for (const char* path : {"/api/v1/system", "/api/v1/system/users", "/api/v1/alerts",
+                             "/api/v1/auth/whoami", "/api/v1/updates/status"})
+        readers.emplace_back([&, path] {
+            while (!done)
+                if (h.send("GET", path, admin).status != 200) ++wrong;
+        });
+    for (int i = 0; i < 10; ++i) {
+        const std::string name = "user" + std::to_string(i);
+        add_user(h, admin, name, "operator");
+        const Client user = h.login(name);
+        EXPECT_EQ(h.send("GET", "/api/v1/system", user).status, 200);
+        EXPECT_EQ(
+            h.send("PUT", "/api/v1/system/users/" + name + "/role", admin, Json{{"role", "viewer"}})
+                .status,
+            200);
+        EXPECT_EQ(h.send("GET", "/api/v1/system", user).status, 401);
+        h.app->state().alert_history().record({"t=1", "hot", wc::AlertState::Fired, 1.0});
+        h.app->state().engine->update([&](wc::Config& c) { c.system.asset_tag = name; });
+        EXPECT_EQ(h.app->state().engine->load().system.asset_tag, name);
+    }
+    done = true;
+    for (auto& t : readers) t.join();
+    EXPECT_EQ(wrong, 0);
+    // What memory answers is what the disk holds.
+    EXPECT_EQ(wc::Json(wc::UserStore::load(h.data("config.db"))),
+              wc::Json(h.app->state().load_users()));
+    EXPECT_EQ(wc::AlertHistory(h.data("config.db"), 1000).read_all().size(), 10u);
 }
 
 TEST(Updates, TheVersionThatWaitsForTheRebootComesFromTheInstallRecord) {
