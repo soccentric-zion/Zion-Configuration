@@ -7,7 +7,7 @@ stages:
   - name: setup
     run: make setup
   - name: build
-    run: make build
+    run: make docker-build
   - name: test
     run: make test
   - name: lint
